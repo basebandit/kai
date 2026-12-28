@@ -79,7 +79,7 @@ jobs:
         run: |
           archive=mcp-publisher_linux_amd64.tar.gz
           url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${archive}"
-          curl -fsSL -O "$url" -O "$url.sigstore.json"
+          curl --proto "=https" --tlsv1.2 -fsSL -O "$url" -O "$url.sigstore.json"
           cosign verify-blob \
             --bundle "$archive.sigstore.json" \
             --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
