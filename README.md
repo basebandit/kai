@@ -63,8 +63,8 @@ go install github.com/basebandit/kai/cmd/kai@latest
 A multi-arch image (linux/amd64, linux/arm64) is published on Docker Hub:
 
 ```sh
-docker pull cyclon/kai:v1.0.0
-docker run --rm cyclon/kai:v1.0.0 -version
+docker pull ghcr.io/basebandit/kai:v1.3.0
+docker run --rm ghcr.io/basebandit/kai:v1.3.0 -version
 ```
 
 ## CLI Options
@@ -232,7 +232,20 @@ When deploying Kai inside a Kubernetes cluster, use the `-in-cluster` flag to au
 kai -in-cluster -transport=streamable-http -sse-addr=:8080
 ```
 
-The recommended way to run Kai in-cluster is with [kmcp](https://kagent.dev/docs/kmcp/quickstart) (from [kagent](https://kagent.dev)), which manages MCP servers as `MCPServer` resources:
+[`deploy/base`](./deploy/base) runs Kai read-only, with a bearer token, a scoped ClusterRole, a NetworkPolicy and a locked-down container:
+
+```sh
+kubectl create namespace kai
+kubectl -n kai create secret generic kai-auth --from-literal=token="$(openssl rand -hex 32)"
+kubectl apply -k deploy/base
+kubectl label namespace <client-namespace> kai.basebandit.github.io/client=true
+```
+
+To let Kai change workloads, apply `deploy/overlays/read-write` instead.
+
+#### With kagent
+
+[kmcp](https://kagent.dev/docs/kmcp/quickstart) (from [kagent](https://kagent.dev)) manages MCP servers as `MCPServer` resources:
 
 ```yaml
 apiVersion: kagent.dev/v1alpha1
@@ -245,7 +258,7 @@ spec:
     targetPort: 8080
     path: /mcp
   deployment:
-    image: cyclon/kai:v1.0.0
+    image: ghcr.io/basebandit/kai:v1.3.0
     port: 8080
     cmd: /kai
     args: ["-in-cluster", "-transport=streamable-http", "-sse-addr=:8080"]
@@ -254,7 +267,7 @@ spec:
 
 kmcp creates the Deployment and Service for you. The service account needs RBAC for the resources Kai manages — broad `get`/`list`/`watch`, plus `create`/`update`/`delete` where you use mutating tools. See the [kmcp deploy guide](https://kagent.dev/docs/kmcp/deploy/server).
 
-Runnable example: [`deploy/kagent/kai.example.yaml`](./deploy/kagent/kai.example.yaml) (test-only — grants `cluster-admin`; scope down for real use).
+Runnable example: [`deploy/kagent/kai.example.yaml`](./deploy/kagent/kai.example.yaml) (read-only).
 
 ## Usage Examples
 

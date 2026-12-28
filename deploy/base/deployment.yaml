@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kai
+  labels:
+    app.kubernetes.io/name: kai
+spec:
+  # MCP sessions, the current context and namespace live in memory.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kai
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kai
+    spec:
+      serviceAccountName: kai
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kai
+          image: ghcr.io/basebandit/kai:v1.3.0
+          args:
+            - -in-cluster
+            - -transport=streamable-http
+            - -sse-addr=:8080
+            - -metrics-addr=:9090
+            - -read-only
+          env:
+            - name: KAI_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: kai-auth
+                  key: token
+          ports:
+            - name: mcp
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: mcp
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: mcp
+            # The check may wait up to 3s for the API server.
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
