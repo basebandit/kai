@@ -50,7 +50,7 @@ func TestDeploymentUpdateContainer(t *testing.T) {
 	got, err := client.AppsV1().Deployments(testNamespace).Get(t.Context(), "web", metav1.GetOptions{})
 	require.NoError(t, err)
 	container := got.Spec.Template.Spec.Containers[0]
-	assert.Equal(t, []corev1.EnvVar{{Name: "A", Value: "new"}, {Name: "B", Value: "added"}}, container.Env)
+	assert.Equal(t, []corev1.EnvVar{{Name: "A", Value: "new"}, {Name: "B", Value: "added"}, {Name: "C", Value: "3"}}, container.Env)
 	assert.Equal(t, []corev1.ContainerPort{{ContainerPort: 80}, {ContainerPort: 53, Protocol: corev1.ProtocolUDP}}, container.Ports)
 	assert.Empty(t, container.ImagePullPolicy, "an unknown policy is ignored")
 	assert.Equal(t, map[string]string{"app": "other", "tier": "1"}, got.Spec.Template.Labels)

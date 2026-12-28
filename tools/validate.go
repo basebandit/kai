@@ -2,9 +2,31 @@ package tools
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
+
+	"github.com/mark3labs/mcp-go/mcp"
 )
+
+// containerPortFromRequest accepts "8080", "8080/UDP" and the number 8080.
+func containerPortFromRequest(request mcp.CallToolRequest) (string, error) {
+	var port string
+	switch v := request.GetArguments()["container_port"].(type) {
+	case nil:
+		return "", nil
+	case string:
+		port = v
+	case float64:
+		port = strconv.FormatFloat(v, 'f', -1, 64)
+	default:
+		return "", fmt.Errorf("invalid container_port: must be a string such as \"8080/UDP\"")
+	}
+	if port == "" {
+		return "", nil
+	}
+	return port, validateContainerPort(port)
+}
 
 // validateContainerPort checks if the containerPort string has the correct format
 // Returns true if valid, false if invalid
@@ -75,4 +97,11 @@ func validateSecretType(typeArg string) error {
 	}
 
 	return fmt.Errorf("invalid secret type: %s. Must be one of: %s", typeArg, strings.Join(builtInTypes, ", "))
+}
+
+func validateReplicas(replicas float64) error {
+	if replicas < 0 || replicas > math.MaxInt32 || replicas != math.Trunc(replicas) {
+		return fmt.Errorf("invalid replicas: %v. Must be a whole number, 0 or more", replicas)
+	}
+	return nil
 }

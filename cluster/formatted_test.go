@@ -863,7 +863,7 @@ func TestConvertToStringSlice(t *testing.T) {
 	t.Run("Convert slice with mixed types", func(t *testing.T) {
 		input := []interface{}{"foo", 123, "bar"}
 		result := convertToStringSlice(input)
-		assert.Equal(t, []string{"foo", "bar"}, result)
+		assert.Equal(t, []string{"foo", "123", "bar"}, result)
 	})
 
 	t.Run("Convert empty slice", func(t *testing.T) {

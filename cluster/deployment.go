@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
@@ -46,108 +47,32 @@ func (d *Deployment) Create(ctx context.Context, cm kai.ClusterManager) (string,
 		slog.String("namespace", d.Namespace),
 	)
 
-	// Add default app label for when no labels provided
-	labels := map[string]interface{}{
-		"app": d.Name,
+	labels := map[string]string{"app": d.Name}
+	maps.Copy(labels, convertToStringMap(d.Labels))
+
+	containers := []corev1.Container{{Name: d.Name}}
+	if err := d.applyToContainer(containers); err != nil {
+		return result, err
 	}
-
-	if d.Labels != nil {
-		for k, v := range d.Labels {
-			labels[k] = v
-		}
-	}
-
-	// Container definition
-	container := map[string]interface{}{
-		"name":  d.Name,
-		"image": d.Image,
-	}
-
-	// Process container port if specified
-	if d.ContainerPort != "" {
-		parts := strings.Split(d.ContainerPort, "/")
-		var portVal int64
-		if _, err := fmt.Sscanf(parts[0], "%d", &portVal); err == nil {
-			portDefinition := map[string]interface{}{
-				"containerPort": portVal,
-			}
-
-			// Add protocol if specified
-			if len(parts) > 1 && (parts[1] == "TCP" || parts[1] == "UDP" || parts[1] == "SCTP") {
-				portDefinition["protocol"] = parts[1]
-			}
-
-			container["ports"] = []interface{}{portDefinition}
-		}
-	}
-
-	// Add environment variables if specified
-	if len(d.Env) > 0 {
-		envVars := make([]interface{}, 0, len(d.Env))
-		for k, v := range d.Env {
-			if strVal, ok := v.(string); ok {
-				envVars = append(envVars, map[string]interface{}{
-					"name":  k,
-					"value": strVal,
-				})
-			}
-		}
-		if len(envVars) > 0 {
-			container["env"] = envVars
-		}
-	}
-
-	// Set image pull policy if specified
-	if d.ImagePullPolicy != "" {
-		validPolicies := map[string]bool{"Always": true, "IfNotPresent": true, "Never": true}
-		if _, ok := validPolicies[d.ImagePullPolicy]; ok {
-			container["imagePullPolicy"] = d.ImagePullPolicy
-		}
-	}
-
-	podSpec := map[string]interface{}{
-		"containers": []interface{}{container},
-	}
-
-	// Add image pull secrets if specified
-	if len(d.ImagePullSecrets) > 0 {
-		pullSecrets := make([]interface{}, 0, len(d.ImagePullSecrets))
-		for _, v := range d.ImagePullSecrets {
-			if strVal, ok := v.(string); ok && strVal != "" {
-				pullSecrets = append(pullSecrets, map[string]interface{}{
-					"name": strVal,
-				})
-			}
-		}
-		if len(pullSecrets) > 0 {
-			podSpec["imagePullSecrets"] = pullSecrets
-		}
-	}
-
-	// Create the deployment resource
-	deployment := &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "apps/v1",
-			"kind":       "Deployment",
-			"metadata": map[string]interface{}{
-				"name":      d.Name,
-				"namespace": d.Namespace,
-				"labels":    labels,
-			},
-			"spec": map[string]interface{}{
-				"replicas": d.Replicas,
-				"selector": map[string]interface{}{
-					"matchLabels": labels,
-				},
-				"template": map[string]interface{}{
-					"metadata": map[string]interface{}{
-						"labels": labels,
-					},
-					"spec": podSpec,
+	object, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&appsv1.Deployment{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
+		ObjectMeta: metav1.ObjectMeta{Name: d.Name, Namespace: d.Namespace, Labels: labels},
+		Spec: appsv1.DeploymentSpec{
+			Replicas: new(int32(d.Replicas)),
+			Selector: &metav1.LabelSelector{MatchLabels: labels},
+			Template: corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: labels},
+				Spec: corev1.PodSpec{
+					Containers:       containers,
+					ImagePullSecrets: convertToLocalObjectReferences(d.ImagePullSecrets),
 				},
 			},
 		},
+	})
+	if err != nil {
+		return result, fmt.Errorf("failed to build deployment: %w", err)
 	}
+	deployment := &unstructured.Unstructured{Object: object}
 
 	gvr := schema.GroupVersionResource{
 		Group:    "apps",
@@ -320,13 +245,7 @@ func (d *Deployment) applyTo(deployment *appsv1.Deployment) error {
 		d.applyLabels(deployment)
 	}
 
-	var pullSecrets []corev1.LocalObjectReference
-	for _, v := range d.ImagePullSecrets {
-		if name, ok := v.(string); ok && name != "" {
-			pullSecrets = append(pullSecrets, corev1.LocalObjectReference{Name: name})
-		}
-	}
-	if len(pullSecrets) > 0 {
+	if pullSecrets := convertToLocalObjectReferences(d.ImagePullSecrets); len(pullSecrets) > 0 {
 		deployment.Spec.Template.Spec.ImagePullSecrets = pullSecrets
 	}
 	return nil
@@ -365,22 +284,22 @@ func (d *Deployment) applyToContainer(containers []corev1.Container) error {
 	}
 	setContainerEnv(container, d.Env)
 	setContainerPort(container, d.ContainerPort)
-	switch policy := corev1.PullPolicy(d.ImagePullPolicy); policy {
+	setImagePullPolicy(container, d.ImagePullPolicy)
+	return nil
+}
+
+// setImagePullPolicy ignores unknown policies.
+func setImagePullPolicy(container *corev1.Container, name string) {
+	switch policy := corev1.PullPolicy(name); policy {
 	case corev1.PullAlways, corev1.PullIfNotPresent, corev1.PullNever:
 		container.ImagePullPolicy = policy
 	}
-	return nil
 }
 
 // setContainerEnv replaces variables that exist and adds the others.
 func setContainerEnv(container *corev1.Container, env map[string]interface{}) {
-	for _, name := range slices.Sorted(maps.Keys(env)) {
-		value, ok := env[name].(string)
-		if !ok {
-			continue
-		}
-		variable := corev1.EnvVar{Name: name, Value: value}
-		i := slices.IndexFunc(container.Env, func(e corev1.EnvVar) bool { return e.Name == name })
+	for _, variable := range convertToEnvVars(env) {
+		i := slices.IndexFunc(container.Env, func(e corev1.EnvVar) bool { return e.Name == variable.Name })
 		if i >= 0 {
 			container.Env[i] = variable
 		} else {

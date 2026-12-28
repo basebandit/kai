@@ -200,22 +200,12 @@ func createPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx contex
 		params.Image = image
 		params.Namespace = namespace
 
-		if commandArg, ok := request.GetArguments()["command"].([]interface{}); ok && len(commandArg) > 0 {
-			params.Command = make([]interface{}, len(commandArg))
-			for i, cmd := range commandArg {
-				if cmdStr, ok := cmd.(string); ok {
-					params.Command[i] = cmdStr
-				}
-			}
+		if commandArg, ok := request.GetArguments()["command"].([]interface{}); ok {
+			params.Command = commandArg
 		}
 
-		if argsArg, ok := request.GetArguments()["args"].([]interface{}); ok && len(argsArg) > 0 {
-			params.Args = make([]interface{}, len(argsArg))
-			for i, arg := range argsArg {
-				if argStr, ok := arg.(string); ok {
-					params.Args[i] = argStr
-				}
-			}
+		if argsArg, ok := request.GetArguments()["args"].([]interface{}); ok {
+			params.Args = argsArg
 		}
 
 		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
@@ -228,13 +218,11 @@ func createPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx contex
 			params.ContainerName = name
 		}
 
-		if containerPortArg, ok := request.GetArguments()["container_port"].(string); ok && containerPortArg != "" {
-			errMsg := validateContainerPort(containerPortArg)
-			if errMsg != nil {
-				return mcp.NewToolResultError(errMsg.Error()), nil
-			}
-			params.ContainerPort = containerPortArg
+		containerPort, err := containerPortFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
+		params.ContainerPort = containerPort
 
 		if envArg, ok := request.GetArguments()["env"].(map[string]interface{}); ok {
 			params.Env = envArg
