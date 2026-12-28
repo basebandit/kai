@@ -3,9 +3,12 @@ package kai
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,9 +20,12 @@ import (
 
 // Server wraps the MCP server to provide additional behavior
 type Server struct {
-	mcpServer  *server.MCPServer
-	cfg        *serverConfig
-	ready      atomic.Bool
+	mcpServer *server.MCPServer
+	cfg       *serverConfig
+	ready     atomic.Bool
+
+	// mu guards httpServer, which the serving goroutine sets and Shutdown reads.
+	mu         sync.Mutex
 	httpServer *http.Server
 }
 
@@ -229,39 +235,62 @@ func (s *Server) registerOpsEndpoints(mux *http.ServeMux) {
 	}
 }
 
-// runHTTP builds the http.Server, marks the server ready, and starts
-// listening. WriteTimeout is intentionally zero because both Streamable HTTP
-// (chunked SSE responses) and the legacy SSE transport keep connections
-// open indefinitely.
+// runHTTP listens on addr and serves handler until Shutdown is called.
+//
+// WriteTimeout is zero because both Streamable HTTP (chunked SSE responses) and
+// the legacy SSE transport keep connections open indefinitely. ReadHeaderTimeout
+// bounds slow clients without putting a deadline on those streams.
 func (s *Server) runHTTP(addr string, handler http.Handler) error {
-	s.httpServer = &http.Server{
-		Addr:         addr,
-		Handler:      handler,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 0,
-		IdleTimeout:  60 * time.Second,
+	httpServer := &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
+	useTLS := s.cfg.tlsCertFile != "" || s.cfg.tlsKeyFile != ""
+	if useTLS {
+		tlsConfig, err := TLSConfig(s.cfg.tlsCertFile, s.cfg.tlsKeyFile)
+		if err != nil {
+			return err
+		}
+		httpServer.TLSConfig = tlsConfig
+	}
+
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("failed to listen on %s: %w", addr, err)
+	}
+
+	s.mu.Lock()
+	s.httpServer = httpServer
+	s.mu.Unlock()
 	s.SetReady(true)
 
-	if s.cfg.tlsCertFile != "" && s.cfg.tlsKeyFile != "" {
-		slog.Info("TLS enabled",
-			slog.String("cert", s.cfg.tlsCertFile),
-			slog.String("key", s.cfg.tlsKeyFile),
-		)
-		return s.httpServer.ListenAndServeTLS(s.cfg.tlsCertFile, s.cfg.tlsKeyFile)
+	if useTLS {
+		slog.Info("TLS enabled", slog.String("cert", s.cfg.tlsCertFile))
+		err = httpServer.ServeTLS(listener, "", "")
+	} else {
+		err = httpServer.Serve(listener)
 	}
-
-	return s.httpServer.ListenAndServe()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 // Shutdown gracefully shuts down the server
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.SetReady(false)
-	if s.httpServer != nil {
-		return s.httpServer.Shutdown(ctx)
+
+	s.mu.Lock()
+	httpServer := s.httpServer
+	s.mu.Unlock()
+
+	if httpServer == nil {
+		return nil
 	}
-	return nil
+	return httpServer.Shutdown(ctx)
 }
 
 // healthzHandler handles liveness probes
@@ -289,8 +318,14 @@ func (s *Server) readyzHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// TLSConfig returns a TLS configuration for secure connections
+// TLSConfig returns a TLS configuration for secure connections. Both files are
+// required: serving plain HTTP because one was forgotten would be worse than
+// refusing to start.
 func TLSConfig(certFile, keyFile string) (*tls.Config, error) {
+	if certFile == "" || keyFile == "" {
+		return nil, errors.New("TLS needs both a certificate and a key file")
+	}
+
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load TLS certificates: %w", err)

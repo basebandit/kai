@@ -104,13 +104,8 @@ func main() {
 		kai.WithMetrics(metricsEnabled),
 	}
 
-	if tlsCert != "" && tlsKey != "" {
+	if tlsCert != "" || tlsKey != "" {
 		serverOpts = append(serverOpts, kai.WithTLS(tlsCert, tlsKey))
-		logger.Info(
-			"TLS enabled",
-			slog.String("cert", tlsCert),
-			slog.String("key", tlsKey),
-		)
 	}
 
 	s := kai.NewServer(serverOpts...)
