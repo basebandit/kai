@@ -39,6 +39,7 @@ func main() {
 		tlsKey         string
 		requestTimeout time.Duration
 		metricsEnabled bool
+		metricsAddr    string
 		authToken      string
 		allowedOrigins string
 		showVersion    bool
@@ -57,6 +58,7 @@ func main() {
 	flag.StringVar(&tlsKey, "tls-key", "", "Path to TLS private key file (enables HTTPS for SSE)")
 	flag.DurationVar(&requestTimeout, "request-timeout", 30*time.Second, "Timeout for Kubernetes API requests")
 	flag.BoolVar(&metricsEnabled, "metrics", true, "Enable Prometheus metrics endpoint at /metrics")
+	flag.StringVar(&metricsAddr, "metrics-addr", "", "Serve /metrics on this separate address instead of the MCP listener")
 	flag.StringVar(&authToken, "auth-token", "", "Bearer token required on the HTTP MCP endpoints. Prefer the KAI_AUTH_TOKEN environment variable: flags are visible in the process list")
 	flag.StringVar(&allowedOrigins, "allowed-origins", "", "Comma-separated browser origins allowed to call the HTTP MCP endpoints")
 	flag.BoolVar(&showVersion, "version", false, "Show version information")
@@ -111,6 +113,7 @@ func main() {
 		kai.WithVersion(version),
 		kai.WithRequestTimeout(requestTimeout),
 		kai.WithMetrics(metricsEnabled),
+		kai.WithMetricsAddr(metricsAddr),
 		kai.WithAuthToken(authToken),
 		kai.WithAllowedOrigins(splitList(allowedOrigins)...),
 	}
