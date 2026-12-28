@@ -424,6 +424,9 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 		}
 
 		if replicasArg, ok := request.GetArguments()["replicas"].(float64); ok {
+			if err := validateReplicas(replicasArg); err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
 			params.Replicas = replicasArg
 		}
 
@@ -431,13 +434,11 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 			params.Labels = labelsArg
 		}
 
-		if containerPortArg, ok := request.GetArguments()["container_port"].(string); ok && containerPortArg != "" {
-			errMsg := validateContainerPort(containerPortArg)
-			if errMsg != nil {
-				return mcp.NewToolResultError(errMsg.Error()), nil
-			}
-			params.ContainerPort = containerPortArg
+		containerPort, err := containerPortFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
+		params.ContainerPort = containerPort
 
 		if envArg, ok := request.GetArguments()["env"].(map[string]interface{}); ok {
 			params.Env = envArg
@@ -513,6 +514,12 @@ func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 		}
 
 		if replicasArg, ok := request.GetArguments()["replicas"].(float64); ok {
+			if err := validateReplicas(replicasArg); err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			if replicasArg == 0 {
+				return mcp.NewToolResultError("update_deployment cannot set replicas to 0; use scale_deployment"), nil
+			}
 			params.Replicas = replicasArg
 			hasUpdateParams = true
 		}
@@ -522,12 +529,12 @@ func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 			hasUpdateParams = true
 		}
 
-		if containerPortArg, ok := request.GetArguments()["container_port"].(string); ok && containerPortArg != "" {
-			errMsg := validateContainerPort(containerPortArg)
-			if errMsg != nil {
-				return mcp.NewToolResultError(errMsg.Error()), nil
-			}
-			params.ContainerPort = containerPortArg
+		containerPort, err := containerPortFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		if containerPort != "" {
+			params.ContainerPort = containerPort
 			hasUpdateParams = true
 		}
 
@@ -621,6 +628,9 @@ func scaleDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) fu
 		replicas, ok := replicasArg.(float64)
 		if !ok {
 			return mcp.NewToolResultError("invalid replicas parameter: must be a number"), nil
+		}
+		if err := validateReplicas(replicas); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()

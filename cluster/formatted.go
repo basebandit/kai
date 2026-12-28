@@ -570,22 +570,6 @@ func formatDuration(d time.Duration) string {
 }
 
 // convert interface map to string map
-func convertToStringMap(input map[string]interface{}) map[string]string {
-	if input == nil {
-		return nil
-	}
-
-	result := make(map[string]string, len(input))
-	for k, v := range input {
-		if strValue, ok := v.(string); ok {
-			result[k] = strValue
-		} else if strValue, ok := fmt.Sprintf("%v", v), true; ok {
-			result[k] = strValue
-		}
-	}
-	return result
-}
-
 func formatNamespace(ns *corev1.Namespace) string {
 	result := fmt.Sprintf("Namespace: %s\n", ns.Name)
 	result += fmt.Sprintf("Status: %s\n", ns.Status.Phase)
@@ -852,46 +836,6 @@ func formatJobList(jobs *batchv1.JobList, includeNamespace bool) string {
 	fmt.Fprintf(&result, "\nTotal: %d Job(s)", len(jobs.Items))
 
 	return result.String()
-}
-
-func convertToStringSlice(input []interface{}) []string {
-	if input == nil {
-		return nil
-	}
-	result := make([]string, 0, len(input))
-	for _, item := range input {
-		if str, ok := item.(string); ok {
-			result = append(result, str)
-		}
-	}
-	return result
-}
-
-func convertToEnvVars(input map[string]interface{}) []corev1.EnvVar {
-	if input == nil {
-		return nil
-	}
-	envVars := make([]corev1.EnvVar, 0, len(input))
-	for key, val := range input {
-		envVars = append(envVars, corev1.EnvVar{
-			Name:  key,
-			Value: fmt.Sprintf("%v", val),
-		})
-	}
-	return envVars
-}
-
-func convertToLocalObjectReferences(input []interface{}) []corev1.LocalObjectReference {
-	if input == nil {
-		return nil
-	}
-	refs := make([]corev1.LocalObjectReference, 0, len(input))
-	for _, item := range input {
-		if str, ok := item.(string); ok {
-			refs = append(refs, corev1.LocalObjectReference{Name: str})
-		}
-	}
-	return refs
 }
 
 func formatCronJob(cronJob *batchv1.CronJob) string {
