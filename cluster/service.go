@@ -514,26 +514,57 @@ func (s *Service) applyPorts(service *corev1.Service) error {
 
 // patchService changes only the fields present in patch.
 func patchService(service *corev1.Service, patch map[string]interface{}) error {
-	if labels, ok := patch["labels"].(map[string]interface{}); ok {
-		mergeLabels(&service.Labels, convertToStringMap(labels))
+	if len(patch) == 0 {
+		return errors.New("patch is empty")
 	}
-	if selector, ok := patch["selector"].(map[string]interface{}); ok {
-		mergeLabels(&service.Spec.Selector, convertToStringMap(selector))
+	for field, value := range patch {
+		if err := patchServiceField(service, field, value); err != nil {
+			return err
+		}
 	}
-	if name, ok := patch["type"].(string); ok {
+	return nil
+}
+
+// patchServiceField refuses what it cannot apply, so that a patch never reports
+// success for a field it left alone.
+func patchServiceField(service *corev1.Service, field string, value interface{}) error {
+	switch field {
+	case "labels", "selector":
+		values, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("%s must be an object", field)
+		}
+		target := &service.Labels
+		if field == "selector" {
+			target = &service.Spec.Selector
+		}
+		mergeLabels(target, convertToStringMap(values))
+	case "type":
+		name, ok := value.(string)
+		if !ok {
+			return errors.New("type must be a string")
+		}
 		serviceType, err := toServiceType(name)
 		if err != nil {
 			return err
 		}
 		service.Spec.Type = serviceType
-	}
-	if externalIPs, ok := patch["externalIPs"].([]interface{}); ok {
-		service.Spec.ExternalIPs = make([]string, 0, len(externalIPs))
-		for _, ip := range externalIPs {
-			if s, ok := ip.(string); ok {
-				service.Spec.ExternalIPs = append(service.Spec.ExternalIPs, s)
-			}
+	case "externalIPs":
+		items, ok := value.([]interface{})
+		if !ok {
+			return errors.New("externalIPs must be an array")
 		}
+		ips := make([]string, 0, len(items))
+		for _, item := range items {
+			ip, ok := item.(string)
+			if !ok {
+				return errors.New("externalIPs must hold strings")
+			}
+			ips = append(ips, ip)
+		}
+		service.Spec.ExternalIPs = ips
+	default:
+		return fmt.Errorf("cannot patch %q: use labels, selector, type or externalIPs at the top level, or update_service for other fields", field)
 	}
 	return nil
 }
