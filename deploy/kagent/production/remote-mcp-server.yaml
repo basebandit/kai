@@ -1,4 +1,4 @@
-# For kagent 0.10. kagent 1.x uses apiVersion api.kagent.dev/v1alpha3.
+# For kagent 0.10.
 apiVersion: kagent.dev/v1alpha2
 kind: RemoteMCPServer
 metadata:
@@ -7,7 +7,11 @@ metadata:
 spec:
   description: Read-only Kubernetes tools from Kai
   protocol: STREAMABLE_HTTP
-  url: http://kai.kai:8080/mcp
+  url: https://kai.kai:8080/mcp
+  tls:
+    caCertSecretRef: kai-auth
+    caCertSecretKey: ca.crt
+    disableSystemCAs: true
   headersFrom:
     - name: Authorization
       valueFrom:
