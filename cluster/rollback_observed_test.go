@@ -1,7 +1,9 @@
 package cluster
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/basebandit/kai/testmocks"
 	"github.com/stretchr/testify/assert"
@@ -66,4 +68,30 @@ func TestRolloutHistoryWaitsForLatestRevision(t *testing.T) {
 	out, err := (&Deployment{Name: deploymentName1, Namespace: testNamespace}).RolloutHistory(t.Context(), cm)
 	require.NoError(t, err)
 	assert.Contains(t, out, "\n3 ")
+}
+
+func TestRolloutUndoReportsUnprocessedChange(t *testing.T) {
+	deployment := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: deploymentName1, Namespace: testNamespace, Generation: 2}}
+	client := fake.NewSimpleClientset(deployment)
+	cm := testmocks.NewMockClusterManager()
+	cm.On("GetCurrentClient").Return(client, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	defer cancel()
+
+	_, err := (&Deployment{Name: deploymentName1, Namespace: testNamespace}).RolloutUndo(ctx, cm, 0)
+	require.ErrorContains(t, err, "has not processed the latest change")
+	for _, action := range client.Actions() {
+		assert.Equal(t, "get", action.GetVerb())
+	}
+}
+
+func TestRolloutOfMissingDeployment(t *testing.T) {
+	cm := testmocks.NewMockClusterManager()
+	cm.On("GetCurrentClient").Return(fake.NewSimpleClientset(), nil)
+	missing := &Deployment{Name: "missing", Namespace: testNamespace}
+
+	_, err := missing.RolloutUndo(t.Context(), cm, 0)
+	require.ErrorContains(t, err, "failed to get deployment")
+	_, err = missing.RolloutHistory(t.Context(), cm)
+	require.ErrorContains(t, err, "failed to get deployment")
 }
