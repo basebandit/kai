@@ -16,23 +16,17 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		creationAnnotation("Create namespace"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the namespace to create"),
 		),
-		mcp.WithObject("labels",
-			mcp.Description("Labels to apply to the namespace"),
-		),
-		mcp.WithObject("annotations",
-			mcp.Description("Annotations to apply to the namespace"),
-		),
+		mcp.WithObject("labels"),
+		mcp.WithObject("annotations"),
 	)
 	s.AddTool(createNamespaceTool, createNamespaceHandler(cm))
 
 	getNamespaceTool := mcp.NewTool("get_namespace",
-		mcp.WithDescription("Get detailed information about a specific namespace"),
+		mcp.WithDescription("Get details of a namespace"),
 		readOnlyAnnotation("Get namespace"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the namespace to get"),
 		),
 	)
 	s.AddTool(getNamespaceTool, getNamespaceHandler(cm))
@@ -41,19 +35,17 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("List all namespaces in the cluster"),
 		readOnlyAnnotation("List namespaces"), pagingParams(),
 		mcp.WithString("label_selector",
-			mcp.Description("Label selector to filter namespaces (e.g., 'env=prod,tier=backend')"),
+			mcp.Description("For example 'app=web,env=prod'"),
 		),
 	)
 	s.AddTool(listNamespacesTool, listNamespacesHandler(cm))
 
 	deleteNamespaceTool := mcp.NewTool("delete_namespace",
-		mcp.WithDescription("Delete a namespace or namespaces matching label selector"),
+		mcp.WithDescription("Delete a namespace and everything in it"),
 		destructiveAnnotation("Delete namespace"),
-		mcp.WithString("name",
-			mcp.Description("Name of the namespace to delete"),
-		),
+		mcp.WithString("name"),
 		mcp.WithObject("labels",
-			mcp.Description("Label selector to delete multiple namespaces"),
+			mcp.Description("Deletes every matching namespace. Ignored when name is set"),
 		),
 	)
 	s.AddTool(deleteNamespaceTool, deleteNamespaceHandler(cm))
@@ -63,7 +55,6 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		idempotentMutationAnnotation("Update namespace"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the namespace to update"),
 		),
 		mcp.WithObject("labels",
 			mcp.Description("Labels to add or update"),

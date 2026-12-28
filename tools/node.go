@@ -21,30 +21,38 @@ func RegisterNodeTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(listNodesTool, listNodesHandler(cm))
 
 	getNodeTool := mcp.NewTool("get_node",
-		mcp.WithDescription("Get detailed information about a specific node"),
+		mcp.WithDescription("Get details of a node"),
 		readOnlyAnnotation("Get node"),
-		mcp.WithString("name", mcp.Required(), mcp.Description("Name of the node")),
+		mcp.WithString("name",
+			mcp.Required(),
+		),
 	)
 	s.AddTool(getNodeTool, getNodeHandler(cm))
 
 	cordonNodeTool := mcp.NewTool("cordon_node",
 		mcp.WithDescription("Mark a node as unschedulable so no new pods are scheduled onto it"),
 		idempotentMutationAnnotation("Cordon node"),
-		mcp.WithString("name", mcp.Required(), mcp.Description("Name of the node")),
+		mcp.WithString("name",
+			mcp.Required(),
+		),
 	)
 	s.AddTool(cordonNodeTool, cordonNodeHandler(cm, false))
 
 	uncordonNodeTool := mcp.NewTool("uncordon_node",
 		mcp.WithDescription("Mark a node as schedulable again"),
 		idempotentMutationAnnotation("Uncordon node"),
-		mcp.WithString("name", mcp.Required(), mcp.Description("Name of the node")),
+		mcp.WithString("name",
+			mcp.Required(),
+		),
 	)
 	s.AddTool(uncordonNodeTool, cordonNodeHandler(cm, true))
 
 	drainNodeTool := mcp.NewTool("drain_node",
 		mcp.WithDescription("Cordon a node and evict its pods (DaemonSet and mirror pods are skipped)"),
 		destructiveAnnotation("Drain node"),
-		mcp.WithString("name", mcp.Required(), mcp.Description("Name of the node")),
+		mcp.WithString("name",
+			mcp.Required(),
+		),
 		mcp.WithBoolean("ignore_daemonsets",
 			mcp.Description("Skip DaemonSet-managed pods instead of failing (default true)"),
 		),

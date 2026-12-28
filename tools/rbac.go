@@ -12,9 +12,13 @@ import (
 
 // RegisterRBACTools registers read-only RBAC inspection tools.
 func RegisterRBACTools(s kai.ServerInterface, cm kai.ClusterManager) {
-	nsArg := mcp.WithString("namespace", mcp.Description("Namespace (defaults to current)"))
-	allNsArg := mcp.WithBoolean("all_namespaces", mcp.Description("List across all namespaces"))
-	nameArg := mcp.WithString("name", mcp.Required(), mcp.Description("Resource name"))
+	nsArg := mcp.WithString("namespace",
+		mcp.Description("Defaults to the current namespace"),
+	)
+	allNsArg := mcp.WithBoolean("all_namespaces")
+	nameArg := mcp.WithString("name",
+		mcp.Required(),
+	)
 
 	s.AddTool(mcp.NewTool("list_roles", mcp.WithDescription("List RBAC roles in a namespace"),
 		readOnlyAnnotation("List roles"), pagingParams(), nsArg, allNsArg), rbacListHandler(cm, "role"))
