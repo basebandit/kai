@@ -2,7 +2,6 @@ package cluster
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -30,6 +29,9 @@ type Pod struct {
 	NodeSelector     map[string]interface{}
 	Labels           map[string]interface{}
 	Env              map[string]interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // Create creates a new pod in the cluster
@@ -256,14 +258,14 @@ func (p *Pod) List(ctx context.Context, cm kai.ClusterManager, limit int64, labe
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	page := p.Page
+	if limit > 0 {
+		page.Limit = limit
+	}
+	listOptions := pageOptions(page, metav1.ListOptions{
 		LabelSelector: labelSelector,
 		FieldSelector: fieldSelector,
-	}
-
-	if limit > 0 {
-		listOptions.Limit = int64(limit)
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -297,12 +299,12 @@ func (p *Pod) List(ctx context.Context, cm kai.ClusterManager, limit int64, labe
 
 	if len(pods.Items) == 0 {
 		if labelSelector != "" || fieldSelector != "" {
-			return result, errors.New("no pods found matching the specified selectors")
+			return "No pods found matching the specified selectors", nil
 		}
-		return result, errors.New("no pods found")
+		return "No pods found", nil
 	}
 
-	return formatPodList(pods, allNamespaces, limit, resultText), nil
+	return formatPodList(pods, allNamespaces, limit, resultText) + moreResults(pods), nil
 }
 
 func (p *Pod) Delete(ctx context.Context, cm kai.ClusterManager, force bool) (string, error) {

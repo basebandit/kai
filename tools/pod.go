@@ -33,6 +33,7 @@ func (f *DefaultPodFactory) NewPod(params kai.PodParams) kai.PodOperator {
 		NodeSelector:     params.NodeSelector,
 		Labels:           params.Labels,
 		Env:              params.Env,
+		Page:             params.Page,
 	}
 }
 
@@ -95,7 +96,7 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 
 	listPodTools := mcp.NewTool("list_pods",
 		mcp.WithDescription("List pods in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List pods"),
+		readOnlyAnnotation("List pods"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list pods across all namespaces"),
 		),
@@ -107,9 +108,6 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 		),
 		mcp.WithString("field_selector",
 			mcp.Description("Field selector to filter pods"),
-		),
-		mcp.WithNumber("limit",
-			mcp.Description("Maximum number of pods to list"),
 		),
 	)
 
@@ -329,6 +327,7 @@ func listPodsHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context
 
 		params := kai.PodParams{
 			Namespace: namespace,
+			Page:      pageFromRequest(request),
 		}
 		pod := factory.NewPod(params)
 

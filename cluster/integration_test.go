@@ -5,8 +5,10 @@ package cluster
 import (
 	"context"
 	"os"
+	"regexp"
 	"testing"
 
+	"github.com/basebandit/kai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
@@ -74,4 +76,32 @@ func TestIntegrationApplyRespectsOtherManagers(t *testing.T) {
 	got, err = client.CoreV1().ConfigMaps(ns).Get(ctx, "shared", metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, "ours", got.Data["contested"])
+}
+
+func TestIntegrationListPages(t *testing.T) {
+	cm, ns := integrationManager(t)
+	client, err := cm.GetCurrentClient()
+	require.NoError(t, err)
+	for _, name := range []string{"a", "b", "c"} {
+		_, err := client.CoreV1().Secrets(ns).Create(t.Context(),
+			&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "page-" + name}}, metav1.CreateOptions{})
+		require.NoError(t, err)
+	}
+
+	list := func(token string) string {
+		out, err := (&Secret{Namespace: ns, Page: kai.Page{Limit: 2, Continue: token}}).List(t.Context(), cm, false, "")
+		require.NoError(t, err)
+		return out
+	}
+
+	first := list("")
+	assert.Contains(t, first, "page-b")
+	assert.NotContains(t, first, "page-c")
+	token := regexp.MustCompile(`continue="([^"]+)"`).FindStringSubmatch(first)
+	require.Len(t, token, 2)
+
+	second := list(token[1])
+	assert.Contains(t, second, "page-c")
+	assert.NotContains(t, second, "page-b")
+	assert.NotContains(t, second, "continue=")
 }

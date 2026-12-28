@@ -43,6 +43,7 @@ func (f *DefaultCronJobFactory) NewCronJob(params kai.CronJobParams) kai.CronJob
 		Env:                        params.Env,
 		ImagePullPolicy:            params.ImagePullPolicy,
 		ImagePullSecrets:           params.ImagePullSecrets,
+		Page:                       params.Page,
 	}
 }
 
@@ -129,7 +130,7 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 
 	listCronJobsTool := mcp.NewTool("list_cronjobs",
 		mcp.WithDescription("List CronJobs in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List cronjobs"),
+		readOnlyAnnotation("List cronjobs"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list CronJobs across all namespaces"),
 		),
@@ -391,6 +392,7 @@ func listCronJobsHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx
 
 		params := kai.CronJobParams{
 			Namespace: namespace,
+			Page:      pageFromRequest(request),
 		}
 
 		cronJob := factory.NewCronJob(params)

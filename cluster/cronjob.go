@@ -33,6 +33,9 @@ type CronJob struct {
 	Env                        map[string]interface{}
 	ImagePullPolicy            string
 	ImagePullSecrets           []interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // Create creates a new CronJob in the specified namespace.
@@ -247,9 +250,9 @@ func (c *CronJob) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(c.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -273,15 +276,15 @@ func (c *CronJob) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 
 	if len(cronJobs.Items) == 0 {
 		if labelSelector != "" {
-			return result, errors.New("no CronJobs found matching the specified label selector")
+			return "No CronJobs found matching the specified label selector", nil
 		}
 		if allNamespaces {
-			return result, errors.New("no CronJobs found in any namespace")
+			return "No CronJobs found in any namespace", nil
 		}
-		return result, fmt.Errorf("no CronJobs found in namespace %q", c.Namespace)
+		return fmt.Sprintf("No CronJobs found in namespace %q", c.Namespace), nil
 	}
 
-	return formatCronJobList(cronJobs, allNamespaces), nil
+	return formatCronJobList(cronJobs, allNamespaces) + moreResults(cronJobs), nil
 }
 
 // Delete removes a CronJob by name from the specified namespace.

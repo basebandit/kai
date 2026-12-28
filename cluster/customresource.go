@@ -26,6 +26,9 @@ type CustomResource struct {
 	Resource  string
 	Name      string
 	Namespace string
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // ListCRDs lists all CustomResourceDefinitions registered in the cluster.
@@ -38,7 +41,7 @@ func (c *CustomResource) ListCRDs(ctx context.Context, cm kai.ClusterManager) (s
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	list, err := dyn.Resource(crdGVR).List(timeoutCtx, metav1.ListOptions{})
+	list, err := dyn.Resource(crdGVR).List(timeoutCtx, pageOptions(c.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list CRDs: %w", err)
 	}
@@ -55,7 +58,7 @@ func (c *CustomResource) ListCRDs(ctx context.Context, cm kai.ClusterManager) (s
 		kind, _, _ := unstructured.NestedString(item.Object, "spec", "names", "kind")
 		fmt.Fprintf(&sb, "• %s\tgroup: %s\tkind: %s\tscope: %s\n", item.GetName(), group, kind, scope)
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return strings.TrimRight(sb.String(), "\n") + moreResults(list), nil
 }
 
 // GetCRD returns details for a single CustomResourceDefinition.
@@ -120,13 +123,13 @@ func (c *CustomResource) List(ctx context.Context, cm kai.ClusterManager, allNam
 
 	var list *unstructured.UnstructuredList
 	if allNamespaces {
-		list, err = dyn.Resource(gvr).List(timeoutCtx, metav1.ListOptions{})
+		list, err = dyn.Resource(gvr).List(timeoutCtx, pageOptions(c.Page, metav1.ListOptions{}))
 	} else {
 		ns := c.Namespace
 		if ns == "" {
 			ns = cm.GetCurrentNamespace()
 		}
-		list, err = dyn.Resource(gvr).Namespace(ns).List(timeoutCtx, metav1.ListOptions{})
+		list, err = dyn.Resource(gvr).Namespace(ns).List(timeoutCtx, pageOptions(c.Page, metav1.ListOptions{}))
 	}
 	if err != nil {
 		return "", fmt.Errorf("failed to list custom resources: %w", err)
@@ -145,7 +148,7 @@ func (c *CustomResource) List(ctx context.Context, cm kai.ClusterManager, allNam
 			fmt.Fprintf(&sb, "• %s\n", item.GetName())
 		}
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return strings.TrimRight(sb.String(), "\n") + moreResults(list), nil
 }
 
 // Get returns a single custom resource instance as YAML-ish key listing.

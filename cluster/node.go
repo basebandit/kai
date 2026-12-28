@@ -18,6 +18,9 @@ import (
 // Node represents an operation target for a cluster node.
 type Node struct {
 	Name string
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 func (n *Node) validate() error {
@@ -37,7 +40,7 @@ func (n *Node) List(ctx context.Context, cm kai.ClusterManager) (string, error) 
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	nodes, err := client.CoreV1().Nodes().List(timeoutCtx, metav1.ListOptions{})
+	nodes, err := client.CoreV1().Nodes().List(timeoutCtx, pageOptions(n.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list nodes: %w", err)
 	}
@@ -46,7 +49,7 @@ func (n *Node) List(ctx context.Context, cm kai.ClusterManager) (string, error) 
 		return "No nodes found", nil
 	}
 
-	return formatNodeList(nodes), nil
+	return formatNodeList(nodes) + moreResults(nodes), nil
 }
 
 // Get returns detailed information about a single node.

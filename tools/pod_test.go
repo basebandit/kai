@@ -302,6 +302,7 @@ func TestListPodsHandler(t *testing.T) {
 			},
 			expectedParams: kai.PodParams{
 				Namespace: defaultNamespace,
+				Page:      kai.Page{Limit: 5},
 			},
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockPodFactory, mockPod *testmocks.MockPod) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)

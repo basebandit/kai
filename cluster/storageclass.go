@@ -16,6 +16,9 @@ const defaultStorageClassAnnotation = "storageclass.kubernetes.io/is-default-cla
 // StorageClass represents an operation target for a cluster-scoped storage class.
 type StorageClass struct {
 	Name string
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // List returns all storage classes in the cluster.
@@ -28,7 +31,7 @@ func (s *StorageClass) List(ctx context.Context, cm kai.ClusterManager) (string,
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	classes, err := client.StorageV1().StorageClasses().List(timeoutCtx, metav1.ListOptions{})
+	classes, err := client.StorageV1().StorageClasses().List(timeoutCtx, pageOptions(s.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list storage classes: %w", err)
 	}
@@ -37,7 +40,7 @@ func (s *StorageClass) List(ctx context.Context, cm kai.ClusterManager) (string,
 		return "No storage classes found", nil
 	}
 
-	return formatStorageClassList(classes), nil
+	return formatStorageClassList(classes) + moreResults(classes), nil
 }
 
 // Get returns details for a single storage class.

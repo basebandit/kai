@@ -25,6 +25,9 @@ type DeploymentParams struct {
 	Env              map[string]interface{}
 	ImagePullPolicy  string
 	ImagePullSecrets []interface{}
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // PodParams holds all possible pod configuration parameters
@@ -45,6 +48,9 @@ type PodParams struct {
 	ServiceAccountName string
 	Volumes            []interface{}
 	VolumeMounts       []interface{}
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // ServiceParams holds all possible service configuration parameters
@@ -59,6 +65,9 @@ type ServiceParams struct {
 	ExternalIPs     []string
 	ExternalName    string
 	SessionAffinity string
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // ServicePort represents a service port configuration
@@ -85,6 +94,9 @@ type ConfigMapParams struct {
 	BinaryData  map[string]interface{}
 	Labels      map[string]interface{}
 	Annotations map[string]interface{}
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // SecretParams holds all possible secret configuration parameters
@@ -96,6 +108,9 @@ type SecretParams struct {
 	StringData  map[string]interface{}
 	Labels      map[string]interface{}
 	Annotations map[string]interface{}
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // JobParams holds all possible job configuration parameters
@@ -113,6 +128,9 @@ type JobParams struct {
 	Env              map[string]interface{}
 	ImagePullPolicy  string
 	ImagePullSecrets []interface{}
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // CronJobParams holds all possible cronjob configuration parameters
@@ -134,6 +152,9 @@ type CronJobParams struct {
 	Env                        map[string]interface{}
 	ImagePullPolicy            string
 	ImagePullSecrets           []interface{}
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // IngressParams holds all possible ingress configuration parameters
@@ -146,6 +167,9 @@ type IngressParams struct {
 	Rules            []IngressRule
 	TLS              []IngressTLS
 	DefaultBackend   *IngressBackend
+
+	// Page selects which part of a List to return.
+	Page Page
 }
 
 // IngressRule represents an ingress rule configuration
@@ -184,4 +208,11 @@ type PVCParams struct {
 	VolumeMode       string // Filesystem or Block
 	Labels           map[string]interface{}
 	Annotations      map[string]interface{}
+}
+
+// Page selects a part of a long list. The zero value means the first page at the
+// default size.
+type Page struct {
+	Limit    int64
+	Continue string // token from the previous page
 }

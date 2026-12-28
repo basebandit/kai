@@ -397,7 +397,7 @@ func testListConfigMaps(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no ConfigMaps found matching the specified label selector",
+			expectedContent: []string{"No ConfigMaps found matching the specified label selector"},
 		},
 		{
 			name: "No ConfigMaps in empty namespace",
@@ -410,7 +410,7 @@ func testListConfigMaps(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no ConfigMaps found in namespace \"empty-namespace\"",
+			expectedContent: []string{"No ConfigMaps found in namespace \"empty-namespace\""},
 		},
 		{
 			name: "No ConfigMaps in any namespace",
@@ -423,7 +423,7 @@ func testListConfigMaps(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no ConfigMaps found in any namespace",
+			expectedContent: []string{"No ConfigMaps found in any namespace"},
 		},
 	}
 

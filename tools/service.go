@@ -48,6 +48,7 @@ func (f *DefaultServiceFactory) NewService(params kai.ServiceParams) kai.Service
 		ExternalIPs:     params.ExternalIPs,
 		ExternalName:    params.ExternalName,
 		SessionAffinity: params.SessionAffinity,
+		Page:            params.Page,
 	}
 }
 
@@ -61,7 +62,7 @@ func RegisterServiceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, factory ServiceFactory) {
 	listServiceTool := mcp.NewTool("list_services",
 		mcp.WithDescription("List services in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List services"),
+		readOnlyAnnotation("List services"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list services across all namespaces"),
 		),
@@ -228,6 +229,7 @@ func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx
 
 		params := kai.ServiceParams{
 			Namespace: namespace, // will be used if allNamespaces is false
+			Page:      pageFromRequest(request),
 		}
 		service := factory.NewService(params)
 

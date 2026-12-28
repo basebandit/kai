@@ -34,6 +34,7 @@ func (f *DefaultDeploymentFactory) NewDeployment(params kai.DeploymentParams) ka
 		Env:              params.Env,
 		ImagePullPolicy:  params.ImagePullPolicy,
 		ImagePullSecrets: params.ImagePullSecrets,
+		Page:             params.Page,
 	}
 }
 
@@ -47,7 +48,7 @@ func RegisterDeploymentTools(s kai.ServerInterface, cm kai.ClusterManager) {
 func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, factory DeploymentFactory) {
 	listDeploymentTool := mcp.NewTool("list_deployments",
 		mcp.WithDescription("List deployments in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List deployments"),
+		readOnlyAnnotation("List deployments"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list deployments across all namespaces"),
 		),
@@ -348,6 +349,7 @@ func listDeploymentsHandler(cm kai.ClusterManager, factory DeploymentFactory) fu
 
 		params := kai.DeploymentParams{
 			Namespace: namespace, // will be used if allNamespaces is false
+			Page:      pageFromRequest(request),
 		}
 
 		deployment := factory.NewDeployment(params)

@@ -21,6 +21,9 @@ type ConfigMap struct {
 	BinaryData  map[string]interface{}
 	Labels      map[string]interface{}
 	Annotations map[string]interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // Create creates a new ConfigMap in the specified namespace.
@@ -178,9 +181,9 @@ func (c *ConfigMap) List(ctx context.Context, cm kai.ClusterManager, allNamespac
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(c.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -204,15 +207,15 @@ func (c *ConfigMap) List(ctx context.Context, cm kai.ClusterManager, allNamespac
 
 	if len(configMaps.Items) == 0 {
 		if labelSelector != "" {
-			return result, errors.New("no ConfigMaps found matching the specified label selector")
+			return "No ConfigMaps found matching the specified label selector", nil
 		}
 		if allNamespaces {
-			return result, errors.New("no ConfigMaps found in any namespace")
+			return "No ConfigMaps found in any namespace", nil
 		}
-		return result, fmt.Errorf("no ConfigMaps found in namespace %q", c.Namespace)
+		return fmt.Sprintf("No ConfigMaps found in namespace %q", c.Namespace), nil
 	}
 
-	return formatConfigMapList(configMaps, allNamespaces), nil
+	return formatConfigMapList(configMaps, allNamespaces) + moreResults(configMaps), nil
 }
 
 // Delete removes a ConfigMap by name from the specified namespace.

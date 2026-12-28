@@ -23,6 +23,9 @@ type Ingress struct {
 	Rules            []kai.IngressRule
 	TLS              []kai.IngressTLS
 	DefaultBackend   *kai.IngressBackend
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // Create creates a new Ingress in the specified namespace.
@@ -165,9 +168,9 @@ func (i *Ingress) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(i.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -185,15 +188,15 @@ func (i *Ingress) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 
 	if len(ingresses.Items) == 0 {
 		if labelSelector != "" {
-			return result, errors.New("no Ingresses found matching the specified label selector")
+			return "No Ingresses found matching the specified label selector", nil
 		}
 		if allNamespaces {
-			return result, errors.New("no Ingresses found in any namespace")
+			return "No Ingresses found in any namespace", nil
 		}
-		return result, fmt.Errorf("no Ingresses found in namespace %q", i.Namespace)
+		return fmt.Sprintf("No Ingresses found in namespace %q", i.Namespace), nil
 	}
 
-	return formatIngressList(ingresses, allNamespaces), nil
+	return formatIngressList(ingresses, allNamespaces) + moreResults(ingresses), nil
 }
 
 // Update updates an existing Ingress in the specified namespace.
