@@ -13,14 +13,16 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/yaml"
-	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/restmapper"
 )
 
+// fieldManager identifies Kai as the owner of the fields it applies.
+const fieldManager = "kai"
+
 // Apply applies one or more YAML/JSON manifest documents to the cluster. It
-// mirrors `kubectl apply -f`: each document is created if absent or replaced if
-// it already exists (upsert). Documents are separated by `---`.
+// mirrors `kubectl apply --server-side -f`: absent objects are created, and on
+// existing ones only the fields in the manifest change. Documents are separated
+// by `---`.
 type Apply struct {
 	// Manifest is the raw YAML/JSON, optionally multiple `---` separated docs.
 	Manifest string
@@ -28,9 +30,15 @@ type Apply struct {
 	// Namespace optionally overrides the target namespace for namespaced objects
 	// whose manifest omits metadata.namespace. Ignored for cluster-scoped kinds.
 	Namespace string
+
+	// Force takes ownership of fields that another manager holds with a
+	// different value, instead of failing with a conflict.
+	Force bool
 }
 
 // Run applies every document in the manifest and returns a per-object summary.
+// One failing object does not stop the rest; the error then carries the summary,
+// so the caller can see what did change.
 func (a *Apply) Run(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	if strings.TrimSpace(a.Manifest) == "" {
 		return "", errors.New("manifest is required")
@@ -45,31 +53,57 @@ func (a *Apply) Run(ctx context.Context, cm kai.ClusterManager) (string, error) 
 		return "", errors.New("no kubernetes objects found in manifest")
 	}
 
-	client, err := cm.GetCurrentClient()
-	if err != nil {
-		return "", fmt.Errorf("error getting client: %w", err)
-	}
+	return forEachObject(cm, "Applied", objs, func(dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured) (string, error) {
+		return a.applyObject(ctx, dyn, mapper, obj, cm)
+	})
+}
+
+// forEachObject runs do on every object and summarizes the outcome of each.
+func forEachObject(
+	cm kai.ClusterManager,
+	verb string,
+	objs []*unstructured.Unstructured,
+	do func(dynamic.Interface, meta.RESTMapper, *unstructured.Unstructured) (string, error),
+) (string, error) {
 	dyn, err := cm.GetCurrentDynamicClient()
 	if err != nil {
 		return "", fmt.Errorf("error getting dynamic client: %w", err)
 	}
-
-	mapper, err := newRESTMapper(client.Discovery())
+	mapper, err := cm.GetCurrentRESTMapper()
 	if err != nil {
-		return "", fmt.Errorf("failed to build REST mapper: %w", err)
+		return "", fmt.Errorf("error getting REST mapper: %w", err)
 	}
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Applied %d object(s):\n", len(objs))
+	var errs []error
 	for _, obj := range objs {
-		line, err := applyObject(ctx, dyn, mapper, obj, a.Namespace, cm)
+		line, err := do(dyn, mapper, obj)
 		if err != nil {
-			return "", err
+			errs = append(errs, err)
+			line = "FAILED: " + err.Error()
 		}
 		fmt.Fprintf(&sb, "• %s\n", line)
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+
+	summary := strings.TrimRight(sb.String(), "\n")
+	if len(errs) > 0 {
+		return "", &partialError{
+			summary: fmt.Sprintf("%s %d of %d object(s):\n%s", verb, len(objs)-len(errs), len(objs), summary),
+			errs:    errs,
+		}
+	}
+	return fmt.Sprintf("%s %d object(s):\n%s", verb, len(objs), summary), nil
 }
+
+// partialError reports a manifest of which some objects failed. Its message
+// lists every object, and the individual causes stay reachable by errors.Is.
+type partialError struct {
+	summary string
+	errs    []error
+}
+
+func (e *partialError) Error() string   { return e.summary }
+func (e *partialError) Unwrap() []error { return e.errs }
 
 // decodeManifests splits a multi-document YAML/JSON stream into unstructured
 // objects, validating that each carries apiVersion, kind and metadata.name.
@@ -99,65 +133,57 @@ func decodeManifests(manifest string) ([]*unstructured.Unstructured, error) {
 	return objs, nil
 }
 
-// newRESTMapper builds a REST mapper from server discovery so arbitrary kinds
-// (built-in or CRD) can be resolved to their resource and scope.
-func newRESTMapper(disc discovery.DiscoveryInterface) (meta.RESTMapper, error) {
-	groupResources, err := restmapper.GetAPIGroupResources(disc)
-	if err != nil {
-		return nil, err
-	}
-	return restmapper.NewDiscoveryRESTMapper(groupResources), nil
-}
-
-// applyObject resolves an object's GVK to a resource via the mapper and applies
-// it with server-side apply, honoring namespace scope.
-func applyObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured, nsOverride string, cm kai.ClusterManager) (string, error) {
+// resourceFor resolves an object's kind to its resource client, honoring scope.
+// Namespaced objects without a namespace get nsOverride, or else the current
+// namespace. label names the object for messages.
+func resourceFor(
+	dyn dynamic.Interface,
+	mapper meta.RESTMapper,
+	obj *unstructured.Unstructured,
+	nsOverride string,
+	cm kai.ClusterManager,
+) (ri dynamic.ResourceInterface, label string, err error) {
 	gvk := obj.GroupVersionKind()
 	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
 	if err != nil {
-		return "", fmt.Errorf("unable to resolve %s/%s: %w", gvk.GroupVersion().String(), gvk.Kind, err)
+		return nil, "", fmt.Errorf("unable to resolve %s/%s: %w", gvk.GroupVersion().String(), gvk.Kind, err)
+	}
+
+	if mapping.Scope.Name() != meta.RESTScopeNameNamespace {
+		return dyn.Resource(mapping.Resource), fmt.Sprintf("%s %s", gvk.Kind, obj.GetName()), nil
+	}
+
+	ns := obj.GetNamespace()
+	if ns == "" {
+		ns = nsOverride
+	}
+	if ns == "" {
+		ns = cm.GetCurrentNamespace()
+	}
+	obj.SetNamespace(ns)
+	return dyn.Resource(mapping.Resource).Namespace(ns), fmt.Sprintf("%s %s/%s", gvk.Kind, ns, obj.GetName()), nil
+}
+
+// applyObject applies one object with server-side apply.
+func (a *Apply) applyObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured, cm kai.ClusterManager) (string, error) {
+	ri, label, err := resourceFor(dyn, mapper, obj, a.Namespace, cm)
+	if err != nil {
+		return "", err
 	}
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	var (
-		ri     dynamic.ResourceInterface
-		prefix string
-	)
+	// Manifests exported from a cluster carry managedFields, which the API
+	// server rejects in an apply request.
+	obj.SetManagedFields(nil)
 
-	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
-		ns := obj.GetNamespace()
-		if ns == "" {
-			if nsOverride != "" {
-				ns = nsOverride
-			} else {
-				ns = cm.GetCurrentNamespace()
-			}
-		}
-		obj.SetNamespace(ns)
-		ri = dyn.Resource(mapping.Resource).Namespace(ns)
-		prefix = ns + "/"
-	} else {
-		ri = dyn.Resource(mapping.Resource)
-	}
-
-	name := obj.GetName()
-	existing, err := ri.Get(timeoutCtx, name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		if _, err := ri.Create(timeoutCtx, obj, metav1.CreateOptions{}); err != nil {
-			return "", fmt.Errorf("failed to create %s %q: %w", gvk.Kind, name, err)
-		}
-		return fmt.Sprintf("%s %s%s created", gvk.Kind, prefix, name), nil
+	_, err = ri.Apply(timeoutCtx, obj.GetName(), obj, metav1.ApplyOptions{FieldManager: fieldManager, Force: a.Force})
+	if apierrors.IsConflict(err) {
+		return "", fmt.Errorf("failed to apply %s: %w (set force to take over these fields)", label, err)
 	}
 	if err != nil {
-		return "", fmt.Errorf("failed to get %s %q: %w", gvk.Kind, name, err)
+		return "", fmt.Errorf("failed to apply %s: %w", label, err)
 	}
-
-	// Preserve resourceVersion so the update is accepted as a replace.
-	obj.SetResourceVersion(existing.GetResourceVersion())
-	if _, err := ri.Update(timeoutCtx, obj, metav1.UpdateOptions{}); err != nil {
-		return "", fmt.Errorf("failed to update %s %q: %w", gvk.Kind, name, err)
-	}
-	return fmt.Sprintf("%s %s%s configured", gvk.Kind, prefix, name), nil
+	return label + " applied", nil
 }

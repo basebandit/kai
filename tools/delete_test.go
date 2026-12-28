@@ -9,9 +9,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 )
 
@@ -34,7 +32,7 @@ func TestDeleteYAMLHandler(t *testing.T) {
 	}}
 	cmGVR := schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 	listKinds := map[schema.GroupVersionResource]string{cmGVR: "ConfigMapList"}
-	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds)
+	dyn := testmocks.NewDynamicClient(listKinds)
 	_, err := dyn.Resource(cmGVR).Namespace(defaultNamespace).Create(ctx, &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": "v1",
 		"kind":       "ConfigMap",
@@ -43,7 +41,7 @@ func TestDeleteYAMLHandler(t *testing.T) {
 	assert.NoError(t, err)
 
 	mockCM := testmocks.NewMockClusterManager()
-	mockCM.On("GetCurrentClient").Return(fakeClient, nil)
+	mockCM.On("GetCurrentRESTMapper").Return(testmocks.NewRESTMapper(fakeClient.Discovery()), nil)
 	mockCM.On("GetCurrentDynamicClient").Return(dyn, nil)
 	mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 

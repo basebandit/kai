@@ -3,8 +3,11 @@ package testmocks
 import (
 	"github.com/basebandit/kai"
 	"github.com/stretchr/testify/mock"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/restmapper"
 )
 
 // MockClusterManager implements the ClusterManager interface for testing
@@ -54,6 +57,15 @@ func (m *MockClusterManager) GetCurrentDynamicClient() (dynamic.Interface, error
 	args := m.Called()
 	if client, ok := args.Get(0).(dynamic.Interface); ok {
 		return client, args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+// GetCurrentRESTMapper mocks the GetCurrentRESTMapper method
+func (m *MockClusterManager) GetCurrentRESTMapper() (meta.RESTMapper, error) {
+	args := m.Called()
+	if mapper, ok := args.Get(0).(meta.RESTMapper); ok {
+		return mapper, args.Error(1)
 	}
 	return nil, args.Error(1)
 }
@@ -108,4 +120,13 @@ func (m *MockClusterManager) RenameContext(oldName, newName string) error {
 func (m *MockClusterManager) ListContexts() []*kai.ContextInfo {
 	args := m.Called()
 	return args.Get(0).([]*kai.ContextInfo)
+}
+
+// NewRESTMapper builds a mapper from what disc advertises.
+func NewRESTMapper(disc discovery.DiscoveryInterface) meta.RESTMapper {
+	resources, err := restmapper.GetAPIGroupResources(disc)
+	if err != nil {
+		panic(err)
+	}
+	return restmapper.NewDiscoveryRESTMapper(resources)
 }

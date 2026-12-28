@@ -6,6 +6,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 )
@@ -24,6 +25,7 @@ type ClusterManager interface {
 	GetCurrentContext() string
 	GetCurrentDynamicClient() (dynamic.Interface, error)
 	GetCurrentNamespace() string
+	GetCurrentRESTMapper() (meta.RESTMapper, error)
 	GetDynamicClient(string) (dynamic.Interface, error)
 	ListClusters() []string
 	LoadKubeConfig(string, string) error
