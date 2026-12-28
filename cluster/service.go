@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/util/retry"
 )
@@ -243,86 +244,47 @@ func (s *Service) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 	return result, nil
 }
 
-// Delete deletes a service or services that match the given criteria from the cluster
+// Delete deletes the service with s.Name, or else every service with s.Labels.
 func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, error) {
-	var result string
-
 	client, err := cm.GetCurrentClient()
 	if err != nil {
-		return result, fmt.Errorf("error getting client: %w", err)
+		return "", fmt.Errorf("error getting client: %w", err)
 	}
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	err = checkNamespace(timeoutCtx, client, s.Namespace)
-	if err != nil {
-		return result, err
+	if err := checkNamespace(timeoutCtx, client, s.Namespace); err != nil {
+		return "", err
 	}
+
+	services := client.CoreV1().Services(s.Namespace)
+	remove := func(name string) error { return services.Delete(timeoutCtx, name, metav1.DeleteOptions{}) }
 
 	if s.Name != "" {
-		deleteOptions := metav1.DeleteOptions{}
-		err = client.CoreV1().Services(s.Namespace).Delete(timeoutCtx, s.Name, deleteOptions)
-		if err != nil {
-			return result, fmt.Errorf("failed to delete service %q from namespace %q: %w", s.Name, s.Namespace, err)
+		if err := remove(s.Name); err != nil {
+			return "", fmt.Errorf("failed to delete service %q from namespace %q: %w", s.Name, s.Namespace, err)
 		}
-
-		result = fmt.Sprintf("Service %q deleted successfully from namespace %q", s.Name, s.Namespace)
-		return result, nil
+		return fmt.Sprintf("Service %q deleted successfully from namespace %q", s.Name, s.Namespace), nil
+	}
+	if len(s.Labels) == 0 {
+		return "", errors.New("either service name or label selector must be provided")
 	}
 
-	if len(s.Labels) > 0 {
-		labelSelector := ""
-		for k, v := range s.Labels {
-			if labelSelector != "" {
-				labelSelector += ","
-			}
-			switch val := v.(type) {
-			case string:
-				labelSelector += fmt.Sprintf("%s=%s", k, val)
-			default:
-				labelSelector += fmt.Sprintf("%s=%v", k, val)
-			}
-		}
-
-		listOptions := metav1.ListOptions{
-			LabelSelector: labelSelector,
-		}
-
-		serviceList, err := client.CoreV1().Services(s.Namespace).List(timeoutCtx, listOptions)
-		if err != nil {
-			return result, fmt.Errorf("failed to list services with label selector %q in namespace %q: %w", labelSelector, s.Namespace, err)
-		}
-
-		if len(serviceList.Items) == 0 {
-			return result, fmt.Errorf("no services found with label selector %q in namespace %q", labelSelector, s.Namespace)
-		}
-
-		deleteOptions := metav1.DeleteOptions{}
-		deletedCount := 0
-		deletedNames := []string{}
-
-		for _, service := range serviceList.Items {
-			err = client.CoreV1().Services(s.Namespace).Delete(timeoutCtx, service.Name, deleteOptions)
-			if err != nil {
-				// One failure must not keep the other services.
-				result += fmt.Sprintf("Failed to delete service %q: %v\n", service.Name, err)
-			} else {
-				deletedCount++
-				deletedNames = append(deletedNames, service.Name)
-			}
-		}
-
-		if deletedCount == 0 {
-			return result, fmt.Errorf("failed to delete any services with label selector %q in namespace %q", labelSelector, s.Namespace)
-		}
-
-		result = fmt.Sprintf("Deleted %d services with label selector %q from namespace %q:\n- %s",
-			deletedCount, labelSelector, s.Namespace, strings.Join(deletedNames, "\n- "))
-		return result, nil
+	selector := labels.Set(convertToStringMap(s.Labels)).String()
+	list, err := services.List(timeoutCtx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return "", fmt.Errorf("failed to list services with label selector %q in namespace %q: %w", selector, s.Namespace, err)
+	}
+	if len(list.Items) == 0 {
+		return "", fmt.Errorf("no services found with label selector %q in namespace %q", selector, s.Namespace)
 	}
 
-	return result, errors.New("either service name or label selector must be provided")
+	names := make([]string, 0, len(list.Items))
+	for _, service := range list.Items {
+		names = append(names, service.Name)
+	}
+	return deleteEach(names, fmt.Sprintf("services with label selector %q from namespace %q", selector, s.Namespace), remove)
 }
 
 // validate validates the service parameters
