@@ -144,3 +144,71 @@ func TestRequestTimeoutAppliesToEveryContext(t *testing.T) {
 		assert.Equal(t, cm.RequestTimeout(), cfg.Timeout, name)
 	}
 }
+
+// writeKubeconfig writes a kubeconfig with a usable context "good" and a
+// context "bad" whose CA file does not exist.
+func writeKubeconfig(t *testing.T, current, goodURL string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config")
+	content := fmt.Sprintf(`apiVersion: v1
+kind: Config
+current-context: %s
+contexts:
+- name: good
+  context: {cluster: good, user: u}
+- name: bad
+  context: {cluster: bad, user: u}
+clusters:
+- name: good
+  cluster: {server: %q}
+- name: bad
+  cluster: {server: "https://127.0.0.1:1", certificate-authority: /does/not/exist}
+users:
+- name: u
+  user: {token: t}
+`, current, goodURL)
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+	return path
+}
+
+func TestLoadKubeConfigWithUnusableContext(t *testing.T) {
+	srv, _ := newCountingAPIServer(t)
+
+	t.Run("skipped when it is not current", func(t *testing.T) {
+		cm := New()
+		require.NoError(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "good", srv.URL)))
+		assert.Equal(t, "local-good", cm.GetCurrentContext())
+		assert.NotContains(t, cm.contexts, "local-bad")
+	})
+
+	t.Run("an error when it is current", func(t *testing.T) {
+		cm := New()
+		require.Error(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "bad", srv.URL)))
+		assert.Empty(t, cm.contexts)
+	})
+}
+
+func TestLoadKubeConfigUnreachableCluster(t *testing.T) {
+	srv, _ := newCountingAPIServer(t)
+	path := writeKubeconfig(t, "good", srv.URL)
+	srv.Close()
+
+	cm := New()
+	require.ErrorContains(t, cm.LoadKubeConfig("local", path), "failed to connect to cluster")
+	assert.Empty(t, cm.contexts)
+}
+
+func TestDynamicClientWithoutActiveContext(t *testing.T) {
+	cm := New()
+	_, err := cm.GetCurrentDynamicClient()
+	require.ErrorContains(t, err, "load_kubeconfig")
+
+	srv, _ := newCountingAPIServer(t)
+	require.NoError(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "good", srv.URL)))
+	_, err = cm.GetCurrentDynamicClient()
+	require.NoError(t, err)
+
+	cm.currentContext = ""
+	_, err = cm.GetCurrentDynamicClient()
+	require.ErrorContains(t, err, "switch_context")
+}
