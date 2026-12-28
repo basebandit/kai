@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -165,6 +167,27 @@ func (s *Server) AddTool(tool mcp.Tool, handler server.ToolHandlerFunc) {
 		return result, err
 	}
 	s.mcpServer.AddTool(tool, handler)
+}
+
+// CheckToolFilters reports names in the enabled and disabled lists that match
+// no tool. Call it once every tool has been added: a misspelled entry in the
+// disabled list would otherwise leave that tool available.
+func (s *Server) CheckToolFilters() error {
+	var unknown []string
+	for _, name := range slices.Concat(s.cfg.enabledTools, s.cfg.disabledTools) {
+		if !slices.Contains(s.knownTools, name) {
+			unknown = append(unknown, name)
+		}
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("unknown tools in enable/disable list: %s", strings.Join(unknown, ", "))
+	}
+	return nil
+}
+
+// Tools returns the registered tools by name.
+func (s *Server) Tools() map[string]*server.ServerTool {
+	return s.mcpServer.ListTools()
 }
 
 // GetRequestTimeout returns the configured request timeout
