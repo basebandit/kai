@@ -1,0 +1,4 @@
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/basebandit/kai/security/advisories/new
+    about: Please report these privately, not as a public issue.

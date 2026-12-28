@@ -6,6 +6,7 @@ part you agree to the [Code of Conduct](./CODE_OF_CONDUCT.md).
 ## Before you start
 
 - **Bugs and ideas:** search the [open issues](https://github.com/basebandit/kai/issues) first, then use an issue form. Remove tokens, Secret values and private host names from logs.
+- **Security problems:** report them privately, as [SECURITY.md](./SECURITY.md) describes.
 - **New tools, flags or changed behaviour:** agree on the approach in an issue before you write code. Small fixes can go straight to a pull request.
 - **Something to work on:** look for the `good first issue` and `help wanted` labels, and comment on the issue so nobody else starts on it.
 
