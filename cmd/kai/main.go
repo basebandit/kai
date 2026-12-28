@@ -45,6 +45,8 @@ func main() {
 		enableTools    string
 		disableTools   string
 		namespaces     string
+		kubeQPS        float64
+		kubeBurst      int
 		showVersion    bool
 	)
 
@@ -66,6 +68,8 @@ func main() {
 	flag.StringVar(&enableTools, "enable-tools", "", "Comma-separated tools to register (default all)")
 	flag.StringVar(&disableTools, "disable-tools", "", "Comma-separated tools to leave out; wins over --enable-tools")
 	flag.StringVar(&namespaces, "namespaces", "", "Comma-separated namespaces Kai may access; cluster-scoped resources and all-namespace queries are refused")
+	flag.Float64Var(&kubeQPS, "kube-qps", 50, "Maximum sustained requests per second to each Kubernetes API server")
+	flag.IntVar(&kubeBurst, "kube-burst", 100, "Maximum burst of requests to each Kubernetes API server")
 	flag.BoolVar(&showVersion, "version", false, "Show version information")
 	flag.Parse()
 
@@ -85,6 +89,8 @@ func main() {
 	// Initialize cluster manager
 	cm := cluster.New(
 		cluster.WithRequestTimeout(requestTimeout),
+		cluster.WithUserAgent("kai/"+version),
+		cluster.WithRateLimit(float32(kubeQPS), kubeBurst),
 		cluster.WithReadOnly(readOnly),
 		cluster.WithNamespaces(splitList(namespaces)...),
 	)
