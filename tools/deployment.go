@@ -265,7 +265,6 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 	s.AddTool(rolloutResumeTool, rolloutResumeHandler(cm, factory))
 }
 
-// getDeploymentHandler handles the get_deployment tool
 func getDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_deployment"))
@@ -298,7 +297,6 @@ func getDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) tool
 	}
 }
 
-// listDeploymentsHandler handles the list_deployments tool
 func listDeploymentsHandler(cm kai.ClusterManager, factory DeploymentFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_deployments"))
@@ -331,7 +329,6 @@ func listDeploymentsHandler(cm kai.ClusterManager, factory DeploymentFactory) to
 	}
 }
 
-// describeDeploymentHandler handles the describe_deployment tool
 func describeDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "describe_deployment"))
@@ -350,7 +347,6 @@ func describeDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory)
 
 		deployment := factory.NewDeployment(params)
 
-		// Use the Describe method instead of Get
 		resultText, err := deployment.Describe(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to describe deployment",
@@ -365,7 +361,6 @@ func describeDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory)
 	}
 }
 
-// createDeploymentHandler handles the create_deployment tool
 func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_deployment"))
@@ -444,7 +439,6 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) t
 	}
 }
 
-// updateDeploymentHandler handles the update_deployment tool
 func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "update_deployment"))

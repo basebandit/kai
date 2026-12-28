@@ -89,7 +89,6 @@ func (i *Ingress) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 		ingress.Spec.IngressClassName = &i.IngressClassName
 	}
 
-	// Set default backend if specified
 	if i.DefaultBackend != nil {
 		backend, err := i.createIngressBackend(i.DefaultBackend)
 		if err != nil {
@@ -223,7 +222,6 @@ func (i *Ingress) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string,
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	// Get the existing ingress
 	existingIngress, err := client.NetworkingV1().Ingresses(i.Namespace).Get(timeoutCtx, i.Name, metav1.GetOptions{})
 	if err != nil {
 		return result, fmt.Errorf("Ingress %q not found in namespace %q: %w", i.Name, i.Namespace, err)
@@ -275,7 +273,6 @@ func (i *Ingress) validate() error {
 		return errors.New("namespace is required")
 	}
 
-	// Validate rules
 	for idx, rule := range i.Rules {
 		for pathIdx, path := range rule.Paths {
 			if path.ServiceName == "" {

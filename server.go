@@ -113,7 +113,6 @@ func NewServer(opts ...ServerOption) *Server {
 		opt(cfg)
 	}
 
-	// Create the MCP server
 	mcpServer := server.NewMCPServer(
 		"Kubernetes MCP Server",
 		cfg.version,

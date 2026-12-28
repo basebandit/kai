@@ -135,13 +135,11 @@ func (d *Deployment) Get(ctx context.Context, cm kai.ClusterManager) (string, er
 	timeoutCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	// If namespace is empty, use current namespace
 	namespace := d.Namespace
 	if namespace == "" {
 		namespace = cm.GetCurrentNamespace()
 	}
 
-	// Get the deployment
 	deployment, err := client.AppsV1().Deployments(namespace).Get(timeoutCtx, d.Name, metav1.GetOptions{})
 	if err != nil {
 		slog.Warn("failed to get deployment",
@@ -182,13 +180,11 @@ func (d *Deployment) tryUpdate(ctx context.Context, cm kai.ClusterManager) (stri
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// If namespace is empty, use current namespace
 	namespace := d.Namespace
 	if namespace == "" {
 		namespace = cm.GetCurrentNamespace()
 	}
 
-	// Get the current deployment
 	deployment, err := client.AppsV1().Deployments(namespace).Get(timeoutCtx, d.Name, metav1.GetOptions{})
 	if err != nil {
 		slog.Warn("failed to get deployment for update",
@@ -208,7 +204,6 @@ func (d *Deployment) tryUpdate(ctx context.Context, cm kai.ClusterManager) (stri
 		return result, err
 	}
 
-	// Update the deployment
 	updatedDeployment, err := client.AppsV1().Deployments(namespace).Update(timeoutCtx, deployment, metav1.UpdateOptions{})
 	if err != nil {
 		slog.Warn("failed to update deployment",
@@ -373,7 +368,6 @@ func (d *Deployment) List(ctx context.Context, cm kai.ClusterManager, allNamespa
 	timeoutCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	// If namespace is empty but allNamespaces is false, use the current namespace
 	namespace := d.Namespace
 	if namespace == "" && !allNamespaces {
 		namespace = cm.GetCurrentNamespace()
