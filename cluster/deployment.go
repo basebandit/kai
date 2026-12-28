@@ -6,15 +6,18 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/basebandit/kai"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/kubernetes"
 )
 
 // Deployment represents a Kubernetes deployment configuration
@@ -683,8 +686,8 @@ func (d *Deployment) RolloutHistory(ctx context.Context, cm kai.ClusterManager) 
 	result += "REVISION  CHANGE-CAUSE\n"
 
 	for _, rs := range replicaSets.Items {
-		if revision, ok := rs.Annotations["deployment.kubernetes.io/revision"]; ok {
-			changeCause := rs.Annotations["kubernetes.io/change-cause"]
+		if revision, ok := rs.Annotations[revisionAnnotation]; ok {
+			changeCause := rs.Annotations[changeCauseAnnotation]
 			if changeCause == "" {
 				changeCause = "<none>"
 			}
@@ -694,6 +697,11 @@ func (d *Deployment) RolloutHistory(ctx context.Context, cm kai.ClusterManager) 
 
 	return result, nil
 }
+
+const (
+	revisionAnnotation    = "deployment.kubernetes.io/revision"
+	changeCauseAnnotation = "kubernetes.io/change-cause"
+)
 
 // RolloutUndo rolls back a deployment to a previous revision
 func (d *Deployment) RolloutUndo(ctx context.Context, cm kai.ClusterManager, revision int64) (string, error) {
@@ -721,17 +729,27 @@ func (d *Deployment) tryRolloutUndo(ctx context.Context, cm kai.ClusterManager, 
 		return result, fmt.Errorf("failed to get deployment: %w", err)
 	}
 
-	if revision > 0 {
-		if deployment.Annotations == nil {
-			deployment.Annotations = make(map[string]string)
-		}
-		deployment.Annotations["deployment.kubernetes.io/revision"] = fmt.Sprintf("%d", revision)
+	if deployment.Spec.Paused {
+		return result, fmt.Errorf("deployment %q is paused, resume it before rolling back", d.Name)
 	}
 
-	if deployment.Spec.Template.Annotations == nil {
-		deployment.Spec.Template.Annotations = make(map[string]string)
+	target, err := findRevision(timeoutCtx, client, deployment, revision)
+	if err != nil {
+		return result, err
 	}
-	deployment.Spec.Template.Annotations["kubectl.kubernetes.io/restartedAt"] = time.Now().Format(time.RFC3339)
+
+	template := target.Spec.Template.DeepCopy()
+	delete(template.Labels, appsv1.DefaultDeploymentUniqueLabelKey)
+	if equality.Semantic.DeepEqual(*template, deployment.Spec.Template) {
+		return result, fmt.Errorf("deployment %q already matches revision %s", d.Name, target.Annotations[revisionAnnotation])
+	}
+	deployment.Spec.Template = *template
+
+	if cause := target.Annotations[changeCauseAnnotation]; cause != "" {
+		metav1.SetMetaDataAnnotation(&deployment.ObjectMeta, changeCauseAnnotation, cause)
+	} else {
+		delete(deployment.Annotations, changeCauseAnnotation)
+	}
 
 	_, err = client.AppsV1().Deployments(namespace).Update(timeoutCtx, deployment, metav1.UpdateOptions{})
 	if err != nil {
@@ -745,6 +763,39 @@ func (d *Deployment) tryRolloutUndo(ctx context.Context, cm kai.ClusterManager, 
 	}
 
 	return result, nil
+}
+
+// findRevision returns the ReplicaSet that holds a revision of the deployment.
+// Revision 0 means the one before the latest.
+func findRevision(ctx context.Context, client kubernetes.Interface, deployment *appsv1.Deployment, revision int64) (*appsv1.ReplicaSet, error) {
+	replicaSets, err := client.AppsV1().ReplicaSets(deployment.Namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: metav1.FormatLabelSelector(deployment.Spec.Selector),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list replica sets: %w", err)
+	}
+
+	revisions := make(map[int64]*appsv1.ReplicaSet)
+	for i := range replicaSets.Items {
+		rs := &replicaSets.Items[i]
+		number, err := strconv.ParseInt(rs.Annotations[revisionAnnotation], 10, 64)
+		if err == nil && metav1.IsControlledBy(rs, deployment) {
+			revisions[number] = rs
+		}
+	}
+
+	if revision == 0 {
+		numbers := slices.Sorted(maps.Keys(revisions))
+		if len(numbers) < 2 {
+			return nil, fmt.Errorf("deployment %q has no earlier revision to roll back to", deployment.Name)
+		}
+		revision = numbers[len(numbers)-2]
+	}
+	target, ok := revisions[revision]
+	if !ok {
+		return nil, fmt.Errorf("revision %d of deployment %q not found", revision, deployment.Name)
+	}
+	return target, nil
 }
 
 // RolloutRestart restarts a deployment
