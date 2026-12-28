@@ -3,7 +3,9 @@ package kai
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -53,4 +55,21 @@ func TestShutdownEndsOpenEventStreams(t *testing.T) {
 			assert.NoError(t, s.Shutdown(ctx), "an open stream must not hold up shutdown")
 		})
 	}
+}
+
+// Clients open spare connections that never carry a request. net/http waits
+// five seconds for those before it shuts down.
+func TestShutdownDropsUnusedConnections(t *testing.T) {
+	s := NewServer()
+	base, _ := startServer(t, s.ServeStreamableHTTP)
+
+	conn, err := net.Dial("tcp", strings.TrimPrefix(base, "http://"))
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	// Served after the dial, so the server has accepted conn by now.
+	require.Equal(t, http.StatusOK, call(t, http.MethodGet, base+"/healthz", nil).StatusCode)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	assert.NoError(t, s.Shutdown(ctx))
 }

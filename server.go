@@ -278,6 +278,7 @@ func (s *Server) runHTTP(addr string, handler http.Handler) error {
 	}
 
 	httpServer.RegisterOnShutdown(stopStreams)
+	dropUnusedConns(httpServer)
 
 	useTLS := s.cfg.tlsCertFile != "" || s.cfg.tlsKeyFile != ""
 	if useTLS {
