@@ -14,19 +14,20 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // Server wraps the MCP server to provide additional behavior
 type Server struct {
 	mcpServer *server.MCPServer
 	cfg       *serverConfig
+	metrics   *metrics
 	ready     atomic.Bool
 
-	// mu guards httpServer, which the serving goroutine sets and Shutdown reads.
-	mu         sync.Mutex
-	httpServer *http.Server
+	// mu guards the HTTP servers, which the serving goroutine sets and Shutdown
+	// reads.
+	mu            sync.Mutex
+	httpServer    *http.Server
+	metricsServer *http.Server
 }
 
 // ServerOption configures the server
@@ -38,37 +39,9 @@ type serverConfig struct {
 	tlsCertFile    string
 	tlsKeyFile     string
 	metricsEnabled bool
+	metricsAddr    string
 	authToken      string
 	allowedOrigins []string
-}
-
-// Metrics for the MCP server
-var (
-	requestsTotal = prometheus.NewCounterVec(
-		prometheus.CounterOpts{
-			Name: "kai_requests_total",
-			Help: "Total number of MCP tool requests",
-		},
-		[]string{"tool", "status"},
-	)
-	requestDuration = prometheus.NewHistogramVec(
-		prometheus.HistogramOpts{
-			Name:    "kai_request_duration_seconds",
-			Help:    "Duration of MCP tool requests in seconds",
-			Buckets: prometheus.DefBuckets,
-		},
-		[]string{"tool"},
-	)
-	activeConnections = prometheus.NewGauge(
-		prometheus.GaugeOpts{
-			Name: "kai_active_connections",
-			Help: "Number of active SSE connections",
-		},
-	)
-)
-
-func init() {
-	prometheus.MustRegister(requestsTotal, requestDuration, activeConnections)
 }
 
 // WithVersion sets the server version
@@ -100,6 +73,14 @@ func WithMetrics(enabled bool) ServerOption {
 	}
 }
 
+// WithMetricsAddr serves /metrics on its own listener instead of the MCP port,
+// so scrapers do not need network access to the MCP endpoint.
+func WithMetricsAddr(addr string) ServerOption {
+	return func(c *serverConfig) {
+		c.metricsAddr = addr
+	}
+}
+
 // NewServer creates a new MCP server for Kubernetes
 func NewServer(opts ...ServerOption) *Server {
 	cfg := &serverConfig{
@@ -123,6 +104,7 @@ func NewServer(opts ...ServerOption) *Server {
 	s := &Server{
 		mcpServer: mcpServer,
 		cfg:       cfg,
+		metrics:   newMetrics(),
 	}
 
 	return s
@@ -151,8 +133,8 @@ func (s *Server) AddTool(tool mcp.Tool, handler server.ToolHandlerFunc) {
 		)
 
 		if s.cfg.metricsEnabled {
-			requestsTotal.WithLabelValues(toolName, status).Inc()
-			requestDuration.WithLabelValues(toolName).Observe(duration)
+			s.metrics.requests.WithLabelValues(toolName, status).Inc()
+			s.metrics.duration.WithLabelValues(toolName).Observe(duration)
 		}
 
 		return result, err
@@ -188,8 +170,8 @@ func (s *Server) ServeStreamableHTTP(addr string) error {
 	s.registerOpsEndpoints(mux)
 
 	mux.Handle("/mcp", s.protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		activeConnections.Inc()
-		defer activeConnections.Dec()
+		s.metrics.active.Inc()
+		defer s.metrics.active.Dec()
 		streamSrv.ServeHTTP(w, r)
 	})))
 
@@ -198,7 +180,6 @@ func (s *Server) ServeStreamableHTTP(addr string) error {
 		slog.String("mcp", base+"/mcp"),
 		slog.String("health", base+"/healthz"),
 		slog.String("ready", base+"/readyz"),
-		slog.String("metrics", base+"/metrics"),
 	)
 
 	return s.runHTTP(addr, mux)
@@ -216,8 +197,8 @@ func (s *Server) ServeSSE(addr string) error {
 	s.registerOpsEndpoints(mux)
 
 	mux.Handle("/sse", s.protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		activeConnections.Inc()
-		defer activeConnections.Dec()
+		s.metrics.active.Inc()
+		defer s.metrics.active.Dec()
 		sseServer.ServeHTTP(w, r)
 	})))
 	mux.Handle("/message", s.protect(sseServer))
@@ -227,7 +208,6 @@ func (s *Server) ServeSSE(addr string) error {
 		slog.String("sse", base+"/sse"),
 		slog.String("health", base+"/healthz"),
 		slog.String("ready", base+"/readyz"),
-		slog.String("metrics", base+"/metrics"),
 	)
 
 	return s.runHTTP(addr, mux)
@@ -247,8 +227,8 @@ func (s *Server) baseURL(addr string) string {
 func (s *Server) registerOpsEndpoints(mux *http.ServeMux) {
 	mux.HandleFunc("/healthz", s.healthzHandler)
 	mux.HandleFunc("/readyz", s.readyzHandler)
-	if s.cfg.metricsEnabled {
-		mux.Handle("/metrics", promhttp.Handler())
+	if s.cfg.metricsEnabled && s.cfg.metricsAddr == "" {
+		mux.Handle("/metrics", s.metrics.handler())
 	}
 }
 
@@ -281,6 +261,11 @@ func (s *Server) runHTTP(addr string, handler http.Handler) error {
 		return fmt.Errorf("failed to listen on %s: %w", addr, err)
 	}
 
+	if err := s.startMetricsServer(); err != nil {
+		_ = listener.Close()
+		return err
+	}
+
 	s.mu.Lock()
 	s.httpServer = httpServer
 	s.mu.Unlock()
@@ -303,13 +288,16 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.SetReady(false)
 
 	s.mu.Lock()
-	httpServer := s.httpServer
+	servers := []*http.Server{s.httpServer, s.metricsServer}
 	s.mu.Unlock()
 
-	if httpServer == nil {
-		return nil
+	var errs []error
+	for _, srv := range servers {
+		if srv != nil {
+			errs = append(errs, srv.Shutdown(ctx))
+		}
 	}
-	return httpServer.Shutdown(ctx)
+	return errors.Join(errs...)
 }
 
 // healthzHandler handles liveness probes

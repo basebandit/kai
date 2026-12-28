@@ -84,6 +84,7 @@ Options:
   -allowed-origins string   Comma-separated browser origins allowed on HTTP MCP endpoints
   -request-timeout duration Timeout for Kubernetes API requests (default 30s)
   -metrics                  Expose Prometheus metrics at /metrics (default true)
+  -metrics-addr string      Serve /metrics on a separate address, not the MCP listener
   -log-format string        json (default) or text
   -log-level string         debug, info, warn, error (default "info")
   -version                  Show version information
