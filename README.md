@@ -85,7 +85,7 @@ Options:
   -disable-tools string     Comma-separated tools to leave out; wins over -enable-tools
   -namespaces string        Comma-separated namespaces Kai may access
   -auth-token string        Bearer token required on HTTP MCP endpoints (or KAI_AUTH_TOKEN)
-  -allowed-origins string   Comma-separated browser origins allowed on HTTP MCP endpoints
+  -allowed-origins string   Comma-separated browser origins allowed on HTTP MCP endpoints (default: localhost only)
   -kube-qps float           Sustained requests per second to each API server (default 50)
   -kube-burst int           Burst of requests to each API server (default 100)
   -request-timeout duration Timeout for Kubernetes API requests (default 30s)
@@ -198,8 +198,9 @@ kai -transport=streamable-http -sse-addr=127.0.0.1:8080
 ```
 
 Clients then send `Authorization: Bearer <token>`. Use TLS (`-tls-cert`,
-`-tls-key`) or a TLS-terminating proxy off loopback. For browser clients, list
-their origins with `-allowed-origins`; any other `Origin` is rejected.
+`-tls-key`) or a TLS-terminating proxy off loopback. Web pages may only call Kai
+from this machine (`localhost`). To allow others, list every origin you need with
+`-allowed-origins`.
 
 ### Limiting What Kai Can Do
 

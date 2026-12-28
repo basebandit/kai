@@ -63,7 +63,7 @@ func main() {
 	flag.BoolVar(&metricsEnabled, "metrics", true, "Enable Prometheus metrics endpoint at /metrics")
 	flag.StringVar(&metricsAddr, "metrics-addr", "", "Serve /metrics on this separate address instead of the MCP listener")
 	flag.StringVar(&authToken, "auth-token", "", "Bearer token required on the HTTP MCP endpoints. Prefer the KAI_AUTH_TOKEN environment variable: flags are visible in the process list")
-	flag.StringVar(&allowedOrigins, "allowed-origins", "", "Comma-separated browser origins allowed to call the HTTP MCP endpoints")
+	flag.StringVar(&allowedOrigins, "allowed-origins", "", "Comma-separated browser origins allowed to call the HTTP MCP endpoints (default: pages on localhost only)")
 	flag.BoolVar(&readOnly, "read-only", false, "Register only read-only tools and refuse any Kubernetes request that could change the cluster")
 	flag.StringVar(&enableTools, "enable-tools", "", "Comma-separated tools to register (default all)")
 	flag.StringVar(&disableTools, "disable-tools", "", "Comma-separated tools to leave out; wins over --enable-tools")

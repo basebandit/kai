@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -18,9 +19,9 @@ func WithAuthToken(token string) ServerOption {
 	}
 }
 
-// WithAllowedOrigins restricts browser access to the MCP endpoints. Requests
-// carrying an Origin header that is not listed are rejected; requests without
-// one (non-browser clients) are unaffected.
+// WithAllowedOrigins lists the browser origins that may call the MCP endpoints.
+// Without it, only pages on this machine may. Requests without an Origin header
+// (non-browser clients) are unaffected.
 func WithAllowedOrigins(origins ...string) ServerOption {
 	return func(c *serverConfig) {
 		c.allowedOrigins = origins
@@ -32,19 +33,26 @@ func (s *Server) protect(next http.Handler) http.Handler {
 	return s.checkOrigin(s.requireToken(next))
 }
 
+// checkOrigin keeps web pages from reaching Kai through a visitor's browser, for
+// example by DNS rebinding, which defeats binding to loopback.
 func (s *Server) checkOrigin(next http.Handler) http.Handler {
-	if len(s.cfg.allowedOrigins) == 0 {
-		return next
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if origin != "" && !slices.Contains(s.cfg.allowedOrigins, origin) {
+		if origin != "" && !s.originAllowed(origin) {
 			slog.Warn("rejected request from disallowed origin", slog.String("origin", origin))
 			http.Error(w, "origin not allowed", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) originAllowed(origin string) bool {
+	if len(s.cfg.allowedOrigins) > 0 {
+		return slices.Contains(s.cfg.allowedOrigins, origin)
+	}
+	u, err := url.Parse(origin)
+	return err == nil && isLoopbackHost(u.Hostname())
 }
 
 func (s *Server) requireToken(next http.Handler) http.Handler {
@@ -85,9 +93,10 @@ func (s *Server) warnIfExposed(addr string) {
 
 func isLoopback(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return false
-	}
+	return err == nil && isLoopbackHost(host)
+}
+
+func isLoopbackHost(host string) bool {
 	if host == "localhost" {
 		return true
 	}
