@@ -66,6 +66,15 @@ func validateImagePullPolicy(policy string) error {
 	return nil
 }
 
+func setImagePullPolicy(request mcp.CallToolRequest, dst *string) error {
+	policy, ok := request.GetArguments()["image_pull_policy"].(string)
+	if !ok {
+		return nil
+	}
+	*dst = policy
+	return validateImagePullPolicy(policy)
+}
+
 // validateRestartPolicy checks if the restart policy is one of "Always", "OnFailure", or "Never"
 func validateRestartPolicy(policy string) error {
 	validPolicies := map[string]bool{

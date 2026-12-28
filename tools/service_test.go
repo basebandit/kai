@@ -455,7 +455,7 @@ func TestCreateServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Invalid ports configuration: port 0: must be an object",
+			expectedOutput:        "invalid ports configuration: port 0: must be an object",
 			expectServiceCreation: false,
 		},
 		{
@@ -473,7 +473,7 @@ func TestCreateServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Invalid ports configuration: port 0: required field 'port' is missing",
+			expectedOutput:        "invalid ports configuration: port 0: required field 'port' is missing",
 			expectServiceCreation: false,
 		},
 		{
@@ -491,7 +491,7 @@ func TestCreateServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Invalid ports configuration: port 0: port number must be between 1 and 65535",
+			expectedOutput:        "invalid ports configuration: port 0: port number must be between 1 and 65535",
 			expectServiceCreation: false,
 		},
 		{
@@ -510,7 +510,7 @@ func TestCreateServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput:        "Invalid service type: InvalidType",
+			expectedOutput:        "invalid service type: InvalidType",
 			expectServiceCreation: false,
 		},
 		{

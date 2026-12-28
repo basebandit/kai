@@ -10,6 +10,13 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
+const (
+	descResource          = "Plural resource name (e.g. 'widgets')"
+	descResourceNamespace = "Namespace (defaults to current; ignored for cluster-scoped)"
+	descAPIVersion        = "API version (e.g. 'v1')"
+	descAPIGroup          = "API group (e.g. 'example.com'; empty for core)"
+)
+
 // RegisterCustomResourceTools registers CRD, custom resource and API discovery tools.
 func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(mcp.NewTool("list_crds",
@@ -30,18 +37,18 @@ func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("List instances of a custom resource by group/version/resource"),
 		readOnlyAnnotation("List custom resources"), pagingParams(),
 		mcp.WithString("group",
-			mcp.Description("API group (e.g. 'example.com'; empty for core)"),
+			mcp.Description(descAPIGroup),
 		),
 		mcp.WithString("version",
 			mcp.Required(),
-			mcp.Description("API version (e.g. 'v1')"),
+			mcp.Description(descAPIVersion),
 		),
 		mcp.WithString("resource",
 			mcp.Required(),
-			mcp.Description("Plural resource name (e.g. 'widgets')"),
+			mcp.Description(descResource),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace (defaults to current; ignored for cluster-scoped)"),
+			mcp.Description(descResourceNamespace),
 		),
 		mcp.WithBoolean("all_namespaces"),
 	), listCustomResourcesHandler(cm))
@@ -50,21 +57,21 @@ func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("Get a single custom resource instance by group/version/resource/name"),
 		readOnlyAnnotation("Get custom resource"),
 		mcp.WithString("group",
-			mcp.Description("API group (e.g. 'example.com'; empty for core)"),
+			mcp.Description(descAPIGroup),
 		),
 		mcp.WithString("version",
 			mcp.Required(),
-			mcp.Description("API version (e.g. 'v1')"),
+			mcp.Description(descAPIVersion),
 		),
 		mcp.WithString("resource",
 			mcp.Required(),
-			mcp.Description("Plural resource name (e.g. 'widgets')"),
+			mcp.Description(descResource),
 		),
 		mcp.WithString("name",
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace (defaults to current; ignored for cluster-scoped)"),
+			mcp.Description(descResourceNamespace),
 		),
 	), getCustomResourceHandler(cm))
 
@@ -72,21 +79,21 @@ func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("Delete a single custom resource instance by group/version/resource/name"),
 		destructiveAnnotation("Delete custom resource"),
 		mcp.WithString("group",
-			mcp.Description("API group (e.g. 'example.com'; empty for core)"),
+			mcp.Description(descAPIGroup),
 		),
 		mcp.WithString("version",
 			mcp.Required(),
-			mcp.Description("API version (e.g. 'v1')"),
+			mcp.Description(descAPIVersion),
 		),
 		mcp.WithString("resource",
 			mcp.Required(),
-			mcp.Description("Plural resource name (e.g. 'widgets')"),
+			mcp.Description(descResource),
 		),
 		mcp.WithString("name",
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace (defaults to current; ignored for cluster-scoped)"),
+			mcp.Description(descResourceNamespace),
 		),
 	), deleteCustomResourceHandler(cm))
 
@@ -110,9 +117,9 @@ func listCRDsHandler(cm kai.ClusterManager) toolHandler {
 
 func getCRDHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		cr := cluster.CustomResource{Name: name}
 		result, err := cr.GetCRD(ctx, cm)
@@ -125,9 +132,7 @@ func getCRDHandler(cm kai.ClusterManager) toolHandler {
 
 func customResourceFromRequest(request mcp.CallToolRequest) (cluster.CustomResource, *mcp.CallToolResult) {
 	cr := cluster.CustomResource{Page: pageFromRequest(request)}
-	if g, ok := request.GetArguments()["group"].(string); ok {
-		cr.Group = g
-	}
+	setArg(request, "group", &cr.Group)
 	version, ok := request.GetArguments()["version"].(string)
 	if !ok || version == "" {
 		return cr, mcp.NewToolResultError("required parameter 'version' is missing")
@@ -138,9 +143,7 @@ func customResourceFromRequest(request mcp.CallToolRequest) (cluster.CustomResou
 		return cr, mcp.NewToolResultError("required parameter 'resource' is missing")
 	}
 	cr.Resource = resource
-	if ns, ok := request.GetArguments()["namespace"].(string); ok {
-		cr.Namespace = ns
-	}
+	setArg(request, "namespace", &cr.Namespace)
 	return cr, nil
 }
 
@@ -151,10 +154,7 @@ func listCustomResourcesHandler(cm kai.ClusterManager) toolHandler {
 		if errResult != nil {
 			return errResult, nil
 		}
-		allNamespaces := false
-		if all, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = all
-		}
+		allNamespaces, _ := request.GetArguments()["all_namespaces"].(bool)
 		result, err := cr.List(ctx, cm, allNamespaces)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to list custom resources: %s", err.Error())), nil
@@ -170,9 +170,9 @@ func getCustomResourceHandler(cm kai.ClusterManager) toolHandler {
 		if errResult != nil {
 			return errResult, nil
 		}
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		cr.Name = name
 		result, err := cr.Get(ctx, cm)
@@ -190,9 +190,9 @@ func deleteCustomResourceHandler(cm kai.ClusterManager) toolHandler {
 		if errResult != nil {
 			return errResult, nil
 		}
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		cr.Name = name
 		result, err := cr.Delete(ctx, cm)

@@ -52,7 +52,7 @@ func RegisterSecretToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("type",
 			mcp.Description("Secret type (Opaque, kubernetes.io/tls, kubernetes.io/dockerconfigjson, etc.)"),
@@ -75,7 +75,7 @@ func RegisterSecretToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(getSecretTool, getSecretHandler(cm, factory))
@@ -85,10 +85,10 @@ func RegisterSecretToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager
 		readOnlyAnnotation("List secrets"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 	s.AddTool(listSecretsTool, listSecretsHandler(cm, factory))
@@ -100,7 +100,7 @@ func RegisterSecretToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(deleteSecretTool, deleteSecretHandler(cm, factory))
@@ -112,7 +112,7 @@ func RegisterSecretToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("type",
 			mcp.Description("Secret type (Opaque, kubernetes.io/tls, kubernetes.io/dockerconfigjson, etc.)"),
@@ -154,21 +154,10 @@ func secretParamsFromRequest(request mcp.CallToolRequest, cm kai.ClusterManager)
 		params.Type = typeArg
 	}
 
-	if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
-		params.Data = dataArg
-	}
-
-	if stringDataArg, ok := request.GetArguments()["string_data"].(map[string]interface{}); ok {
-		params.StringData = stringDataArg
-	}
-
-	if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-		params.Labels = labelsArg
-	}
-
-	if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-		params.Annotations = annotationsArg
-	}
+	setArg(request, "data", &params.Data)
+	setArg(request, "string_data", &params.StringData)
+	setArg(request, "labels", &params.Labels)
+	setArg(request, "annotations", &params.Annotations)
 
 	return params, nil
 }
@@ -234,10 +223,7 @@ func listSecretsHandler(cm kai.ClusterManager, factory SecretFactory) toolHandle
 
 		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
-		var labelSelector string
-		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = labelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		params := kai.SecretParams{
 			Namespace: namespace,

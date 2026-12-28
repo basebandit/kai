@@ -35,7 +35,7 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("List all namespaces in the cluster"),
 		readOnlyAnnotation("List namespaces"), pagingParams(),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 	s.AddTool(listNamespacesTool, listNamespacesHandler(cm))
@@ -57,7 +57,7 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 			mcp.Required(),
 		),
 		mcp.WithObject("labels",
-			mcp.Description("Labels to add or update"),
+			mcp.Description(descUpdateLabels),
 		),
 		mcp.WithObject("annotations",
 			mcp.Description("Annotations to add or update"),
@@ -77,13 +77,8 @@ func namespaceWithMetadata(request mcp.CallToolRequest) (cluster.Namespace, erro
 		Name: name,
 	}
 
-	if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-		namespace.Labels = labelsArg
-	}
-
-	if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-		namespace.Annotations = annotationsArg
-	}
+	setArg(request, "labels", &namespace.Labels)
+	setArg(request, "annotations", &namespace.Annotations)
 
 	return namespace, nil
 }
@@ -140,10 +135,7 @@ func listNamespacesHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_namespaces"))
 
-		labelSelector := ""
-		if selectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = selectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		namespace := cluster.Namespace{Page: pageFromRequest(request)}
 
@@ -166,13 +158,8 @@ func deleteNamespaceHandler(cm kai.ClusterManager) toolHandler {
 
 		namespace := cluster.Namespace{Page: pageFromRequest(request)}
 
-		if nameArg, ok := request.GetArguments()["name"].(string); ok && nameArg != "" {
-			namespace.Name = nameArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			namespace.Labels = labelsArg
-		}
+		setArg(request, "name", &namespace.Name)
+		setArg(request, "labels", &namespace.Labels)
 
 		if namespace.Name == "" && len(namespace.Labels) == 0 {
 			return mcp.NewToolResultError("either namespace name or label selector must be provided"), nil

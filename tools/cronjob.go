@@ -62,7 +62,7 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("schedule",
 			mcp.Required(),
@@ -73,7 +73,7 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Description("Container image to run"),
 		),
 		mcp.WithArray("command",
-			mcp.Description("Overrides the image entrypoint"),
+			mcp.Description(descCommand),
 			mcp.WithStringItems(),
 		),
 		mcp.WithArray("args",
@@ -118,7 +118,7 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(getCronJobTool, getCronJobHandler(cm, factory))
@@ -128,10 +128,10 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 		readOnlyAnnotation("List cronjobs"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 	s.AddTool(listCronJobsTool, listCronJobsHandler(cm, factory))
@@ -143,7 +143,7 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(deleteCronJobTool, deleteCronJobHandler(cm, factory))
@@ -155,13 +155,13 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("schedule",
 			mcp.Description("Cron schedule expression (e.g., '*/5 * * * *')"),
 		),
 		mcp.WithObject("labels",
-			mcp.Description("Labels to add or update"),
+			mcp.Description(descUpdateLabels),
 		),
 		mcp.WithString("concurrency_policy",
 			mcp.Description("Concurrency policy (Allow, Forbid, Replace)"),
@@ -182,7 +182,7 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(suspendCronJobTool, suspendCronJobHandler(cm, factory))
@@ -194,7 +194,7 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(resumeCronJobTool, resumeCronJobHandler(cm, factory))
@@ -219,14 +219,9 @@ func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHan
 			return mcp.NewToolResultError("schedule cannot be empty"), nil
 		}
 
-		imageArg, ok := request.GetArguments()["image"]
-		if !ok || imageArg == nil {
-			return mcp.NewToolResultError(errMissingImage), nil
-		}
-
-		image, ok := imageArg.(string)
-		if !ok || image == "" {
-			return mcp.NewToolResultError(errEmptyImage), nil
+		image, err := requiredString(request, "image")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		namespace := namespaceFromRequest(request, cm)
@@ -238,61 +233,23 @@ func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHan
 			Image:     image,
 		}
 
-		if commandArg, ok := request.GetArguments()["command"].([]interface{}); ok {
-			params.Command = commandArg
-		}
-
-		if argsArg, ok := request.GetArguments()["args"].([]interface{}); ok {
-			params.Args = argsArg
-		}
-
-		if restartPolicyArg, ok := request.GetArguments()["restart_policy"].(string); ok && restartPolicyArg != "" {
-			params.RestartPolicy = restartPolicyArg
-		}
-
-		if concurrencyPolicyArg, ok := request.GetArguments()["concurrency_policy"].(string); ok && concurrencyPolicyArg != "" {
-			params.ConcurrencyPolicy = concurrencyPolicyArg
-		}
+		setArg(request, "command", &params.Command)
+		setArg(request, "args", &params.Args)
+		setArg(request, "restart_policy", &params.RestartPolicy)
+		setArg(request, "concurrency_policy", &params.ConcurrencyPolicy)
 
 		if suspendArg, ok := request.GetArguments()["suspend"].(bool); ok {
 			params.Suspend = &suspendArg
 		}
 
-		if successfulJobsHistoryLimitArg, ok := request.GetArguments()["successful_jobs_history_limit"].(float64); ok {
-			limit := int32(successfulJobsHistoryLimitArg)
-			params.SuccessfulJobsHistoryLimit = &limit
-		}
-
-		if failedJobsHistoryLimitArg, ok := request.GetArguments()["failed_jobs_history_limit"].(float64); ok {
-			limit := int32(failedJobsHistoryLimitArg)
-			params.FailedJobsHistoryLimit = &limit
-		}
-
-		if startingDeadlineSecondsArg, ok := request.GetArguments()["starting_deadline_seconds"].(float64); ok {
-			deadline := int64(startingDeadlineSecondsArg)
-			params.StartingDeadlineSeconds = &deadline
-		}
-
-		if backoffLimitArg, ok := request.GetArguments()["backoff_limit"].(float64); ok {
-			backoffLimit := int32(backoffLimitArg)
-			params.BackoffLimit = &backoffLimit
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if envArg, ok := request.GetArguments()["env"].(map[string]interface{}); ok {
-			params.Env = envArg
-		}
-
-		if imagePullPolicyArg, ok := request.GetArguments()["image_pull_policy"].(string); ok && imagePullPolicyArg != "" {
-			params.ImagePullPolicy = imagePullPolicyArg
-		}
-
-		if imagePullSecretsArg, ok := request.GetArguments()["image_pull_secrets"].([]interface{}); ok {
-			params.ImagePullSecrets = imagePullSecretsArg
-		}
+		params.SuccessfulJobsHistoryLimit = optionalInt[int32](request, "successful_jobs_history_limit")
+		params.FailedJobsHistoryLimit = optionalInt[int32](request, "failed_jobs_history_limit")
+		params.StartingDeadlineSeconds = optionalInt[int64](request, "starting_deadline_seconds")
+		params.BackoffLimit = optionalInt[int32](request, "backoff_limit")
+		setArg(request, "labels", &params.Labels)
+		setArg(request, "env", &params.Env)
+		setArg(request, "image_pull_policy", &params.ImagePullPolicy)
+		setArg(request, "image_pull_secrets", &params.ImagePullSecrets)
 
 		cronJob := factory.NewCronJob(params)
 		result, err := cronJob.Create(ctx, cm)
@@ -346,10 +303,7 @@ func listCronJobsHandler(cm kai.ClusterManager, factory CronJobFactory) toolHand
 
 		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
-		var labelSelector string
-		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = labelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		params := kai.CronJobParams{
 			Namespace: namespace,
@@ -417,27 +371,11 @@ func updateCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHan
 			Namespace: namespace,
 		}
 
-		if scheduleArg, ok := request.GetArguments()["schedule"].(string); ok && scheduleArg != "" {
-			params.Schedule = scheduleArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if concurrencyPolicyArg, ok := request.GetArguments()["concurrency_policy"].(string); ok && concurrencyPolicyArg != "" {
-			params.ConcurrencyPolicy = concurrencyPolicyArg
-		}
-
-		if successfulJobsHistoryLimitArg, ok := request.GetArguments()["successful_jobs_history_limit"].(float64); ok {
-			limit := int32(successfulJobsHistoryLimitArg)
-			params.SuccessfulJobsHistoryLimit = &limit
-		}
-
-		if failedJobsHistoryLimitArg, ok := request.GetArguments()["failed_jobs_history_limit"].(float64); ok {
-			limit := int32(failedJobsHistoryLimitArg)
-			params.FailedJobsHistoryLimit = &limit
-		}
+		setArg(request, "schedule", &params.Schedule)
+		setArg(request, "labels", &params.Labels)
+		setArg(request, "concurrency_policy", &params.ConcurrencyPolicy)
+		params.SuccessfulJobsHistoryLimit = optionalInt[int32](request, "successful_jobs_history_limit")
+		params.FailedJobsHistoryLimit = optionalInt[int32](request, "failed_jobs_history_limit")
 
 		cronJob := factory.NewCronJob(params)
 		result, err := cronJob.Update(ctx, cm)

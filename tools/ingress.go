@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -53,7 +54,7 @@ func RegisterIngressToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("ingress_class",
 			mcp.Description("Ingress class name (e.g., 'nginx', 'traefik')"),
@@ -83,7 +84,7 @@ func RegisterIngressToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(getIngressTool, getIngressHandler(cm, factory))
@@ -93,10 +94,10 @@ func RegisterIngressToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 		readOnlyAnnotation("List ingresses"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 	s.AddTool(listIngressesTool, listIngressesHandler(cm, factory))
@@ -108,7 +109,7 @@ func RegisterIngressToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("ingress_class",
 			mcp.Description("New Ingress class name"),
@@ -140,7 +141,7 @@ func RegisterIngressToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(deleteIngressTool, deleteIngressHandler(cm, factory))
@@ -150,78 +151,17 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_ingress"))
 
-		name, err := nameFromRequest(request)
+		params, err := newIngressParams(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		rulesArg, hasRules := request.GetArguments()["rules"]
-		defaultBackendArg, hasDefaultBackend := request.GetArguments()["default_backend"]
-		if !hasRules && !hasDefaultBackend {
-			return mcp.NewToolResultError("required parameter 'rules' or 'default_backend' is missing"), nil
-		}
-
-		var rulesSlice []interface{}
-		if hasRules {
-			var ok bool
-			rulesSlice, ok = rulesArg.([]interface{})
-			if !ok || len(rulesSlice) == 0 {
-				if !hasDefaultBackend {
-					return mcp.NewToolResultError("parameter 'rules' must be a non-empty array"), nil
-				}
-				rulesSlice = nil
-			}
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params := kai.IngressParams{
-			Name:      name,
-			Namespace: namespace,
-		}
-
-		if ingressClassArg, ok := request.GetArguments()["ingress_class"].(string); ok && ingressClassArg != "" {
-			params.IngressClassName = ingressClassArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			params.Annotations = annotationsArg
-		}
-
-		if len(rulesSlice) > 0 {
-			rules, err := parseIngressRules(rulesSlice)
-			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid rules: %s", err.Error())), nil
-			}
-			params.Rules = rules
-		}
-
-		if hasDefaultBackend {
-			backend, err := parseIngressBackend(defaultBackendArg)
-			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid default backend: %s", err.Error())), nil
-			}
-			params.DefaultBackend = backend
-		}
-
-		if tlsArg, ok := request.GetArguments()["tls"].([]interface{}); ok {
-			tls, err := parseIngressTLS(tlsArg)
-			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid TLS configuration: %s", err.Error())), nil
-			}
-			params.TLS = tls
 		}
 
 		ingress := factory.NewIngress(params)
 		result, err := ingress.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create Ingress",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to create Ingress: %s", err.Error())), nil
@@ -229,6 +169,58 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 
 		return mcp.NewToolResultText(result), nil
 	}
+}
+
+func newIngressParams(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.IngressParams, error) {
+	if _, err := nameFromRequest(request); err != nil {
+		return kai.IngressParams{}, err
+	}
+
+	args := request.GetArguments()
+	_, hasRules := args["rules"]
+	_, hasDefaultBackend := args["default_backend"]
+	if !hasRules && !hasDefaultBackend {
+		return kai.IngressParams{}, errors.New("required parameter 'rules' or 'default_backend' is missing")
+	}
+	if rules, _ := args["rules"].([]interface{}); len(rules) == 0 && !hasDefaultBackend {
+		return kai.IngressParams{}, errors.New("parameter 'rules' must be a non-empty array")
+	}
+
+	return ingressParamsFromRequest(request, cm)
+}
+
+// ingressParamsFromRequest reads the arguments that create and update share.
+func ingressParamsFromRequest(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.IngressParams, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return kai.IngressParams{}, err
+	}
+
+	params := kai.IngressParams{
+		Name:      name,
+		Namespace: namespaceFromRequest(request, cm),
+	}
+	setArg(request, "ingress_class", &params.IngressClassName)
+	setArg(request, "labels", &params.Labels)
+	setArg(request, "annotations", &params.Annotations)
+
+	args := request.GetArguments()
+	if rules, ok := args["rules"].([]interface{}); ok && len(rules) > 0 {
+		if params.Rules, err = parseIngressRules(rules); err != nil {
+			return params, fmt.Errorf("invalid rules: %w", err)
+		}
+	}
+	if backend, ok := args["default_backend"]; ok {
+		if params.DefaultBackend, err = parseIngressBackend(backend); err != nil {
+			return params, fmt.Errorf("invalid default backend: %w", err)
+		}
+	}
+	if tls, ok := args["tls"].([]interface{}); ok {
+		if params.TLS, err = parseIngressTLS(tls); err != nil {
+			return params, fmt.Errorf("invalid TLS configuration: %w", err)
+		}
+	}
+	return params, nil
 }
 
 func getIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHandler {
@@ -268,10 +260,7 @@ func listIngressesHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 
 		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
-		var labelSelector string
-		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = labelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		params := kai.IngressParams{
 			Namespace: namespace,
@@ -298,60 +287,17 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "update_ingress"))
 
-		name, err := nameFromRequest(request)
+		params, err := ingressParamsFromRequest(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params := kai.IngressParams{
-			Name:      name,
-			Namespace: namespace,
-		}
-
-		if ingressClassArg, ok := request.GetArguments()["ingress_class"].(string); ok && ingressClassArg != "" {
-			params.IngressClassName = ingressClassArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			params.Annotations = annotationsArg
-		}
-
-		if rulesArg, ok := request.GetArguments()["rules"].([]interface{}); ok && len(rulesArg) > 0 {
-			rules, err := parseIngressRules(rulesArg)
-			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid rules: %s", err.Error())), nil
-			}
-			params.Rules = rules
-		}
-
-		if defaultBackendArg, ok := request.GetArguments()["default_backend"]; ok {
-			backend, err := parseIngressBackend(defaultBackendArg)
-			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid default backend: %s", err.Error())), nil
-			}
-			params.DefaultBackend = backend
-		}
-
-		if tlsArg, ok := request.GetArguments()["tls"].([]interface{}); ok {
-			tls, err := parseIngressTLS(tlsArg)
-			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid TLS configuration: %s", err.Error())), nil
-			}
-			params.TLS = tls
 		}
 
 		ingress := factory.NewIngress(params)
 		result, err := ingress.Update(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to update Ingress",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to update Ingress: %s", err.Error())), nil
@@ -392,67 +338,57 @@ func deleteIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 	}
 }
 
-func parseIngressRules(rulesSlice []interface{}) ([]kai.IngressRule, error) {
-	rules := make([]kai.IngressRule, 0, len(rulesSlice))
-
-	for i, ruleItem := range rulesSlice {
-		ruleMap, ok := ruleItem.(map[string]interface{})
+func parseIngressRules(items []interface{}) ([]kai.IngressRule, error) {
+	rules := make([]kai.IngressRule, 0, len(items))
+	for i, item := range items {
+		fields, ok := item.(map[string]interface{})
 		if !ok {
 			return nil, fmt.Errorf("rule %d: must be an object", i)
 		}
-
-		rule := kai.IngressRule{}
-
-		if host, ok := ruleMap["host"].(string); ok {
-			rule.Host = host
-		}
-
-		pathsArg, ok := ruleMap["paths"].([]interface{})
-		if !ok || len(pathsArg) == 0 {
+		pathItems, ok := fields["paths"].([]interface{})
+		if !ok || len(pathItems) == 0 {
 			return nil, fmt.Errorf("rule %d: 'paths' must be a non-empty array", i)
 		}
 
-		paths := make([]kai.IngressPath, 0, len(pathsArg))
-		for j, pathItem := range pathsArg {
-			pathMap, ok := pathItem.(map[string]interface{})
-			if !ok {
-				return nil, fmt.Errorf("rule %d, path %d: must be an object", i, j)
-			}
-
-			path := kai.IngressPath{}
-
-			if pathStr, ok := pathMap["path"].(string); ok {
-				path.Path = pathStr
-			} else {
-				path.Path = "/"
-			}
-
-			if pathType, ok := pathMap["path_type"].(string); ok {
-				path.PathType = pathType
-			} else {
-				path.PathType = "Prefix"
-			}
-
-			serviceName, ok := pathMap["service_name"].(string)
-			if !ok || serviceName == "" {
-				return nil, fmt.Errorf("rule %d, path %d: 'service_name' is required", i, j)
-			}
-			path.ServiceName = serviceName
-
-			servicePort := pathMap["service_port"]
-			if servicePort == nil {
-				return nil, fmt.Errorf("rule %d, path %d: 'service_port' is required", i, j)
-			}
-			path.ServicePort = servicePort
-
-			paths = append(paths, path)
+		rule := kai.IngressRule{Paths: make([]kai.IngressPath, 0, len(pathItems))}
+		if host, ok := fields["host"].(string); ok {
+			rule.Host = host
 		}
-
-		rule.Paths = paths
+		for j, pathItem := range pathItems {
+			path, err := parseIngressPath(pathItem)
+			if err != nil {
+				return nil, fmt.Errorf("rule %d, path %d: %w", i, j, err)
+			}
+			rule.Paths = append(rule.Paths, path)
+		}
 		rules = append(rules, rule)
 	}
-
 	return rules, nil
+}
+
+func parseIngressPath(item interface{}) (kai.IngressPath, error) {
+	fields, ok := item.(map[string]interface{})
+	if !ok {
+		return kai.IngressPath{}, errors.New("must be an object")
+	}
+
+	path := kai.IngressPath{Path: "/", PathType: "Prefix"}
+	if value, ok := fields["path"].(string); ok {
+		path.Path = value
+	}
+	if value, ok := fields["path_type"].(string); ok {
+		path.PathType = value
+	}
+
+	path.ServiceName, _ = fields["service_name"].(string)
+	if path.ServiceName == "" {
+		return kai.IngressPath{}, errors.New("'service_name' is required")
+	}
+	path.ServicePort = fields["service_port"]
+	if path.ServicePort == nil {
+		return kai.IngressPath{}, errors.New("'service_port' is required")
+	}
+	return path, nil
 }
 
 func parseIngressBackend(backendArg interface{}) (*kai.IngressBackend, error) {

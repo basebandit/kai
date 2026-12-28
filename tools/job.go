@@ -58,14 +58,14 @@ func RegisterJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("image",
 			mcp.Required(),
 			mcp.Description("Container image to run"),
 		),
 		mcp.WithArray("command",
-			mcp.Description("Overrides the image entrypoint"),
+			mcp.Description(descCommand),
 			mcp.WithStringItems(),
 		),
 		mcp.WithArray("args",
@@ -101,7 +101,7 @@ func RegisterJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(getJobTool, getJobHandler(cm, factory))
@@ -111,10 +111,10 @@ func RegisterJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 		readOnlyAnnotation("List jobs"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 	s.AddTool(listJobsTool, listJobsHandler(cm, factory))
@@ -126,7 +126,7 @@ func RegisterJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(deleteJobTool, deleteJobHandler(cm, factory))
@@ -138,10 +138,10 @@ func RegisterJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithObject("labels",
-			mcp.Description("Labels to add or update"),
+			mcp.Description(descUpdateLabels),
 		),
 		mcp.WithNumber("parallelism",
 			mcp.Description("Number of pods to run in parallel"),
@@ -159,14 +159,9 @@ func createJobHandler(cm kai.ClusterManager, factory JobFactory) toolHandler {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		imageArg, ok := request.GetArguments()["image"]
-		if !ok || imageArg == nil {
-			return mcp.NewToolResultError(errMissingImage), nil
-		}
-
-		image, ok := imageArg.(string)
-		if !ok || image == "" {
-			return mcp.NewToolResultError(errEmptyImage), nil
+		image, err := requiredString(request, "image")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		namespace := namespaceFromRequest(request, cm)
@@ -177,48 +172,16 @@ func createJobHandler(cm kai.ClusterManager, factory JobFactory) toolHandler {
 			Image:     image,
 		}
 
-		if commandArg, ok := request.GetArguments()["command"].([]interface{}); ok {
-			params.Command = commandArg
-		}
-
-		if argsArg, ok := request.GetArguments()["args"].([]interface{}); ok {
-			params.Args = argsArg
-		}
-
-		if restartPolicyArg, ok := request.GetArguments()["restart_policy"].(string); ok && restartPolicyArg != "" {
-			params.RestartPolicy = restartPolicyArg
-		}
-
-		if backoffLimitArg, ok := request.GetArguments()["backoff_limit"].(float64); ok {
-			backoffLimit := int32(backoffLimitArg)
-			params.BackoffLimit = &backoffLimit
-		}
-
-		if completionsArg, ok := request.GetArguments()["completions"].(float64); ok {
-			completions := int32(completionsArg)
-			params.Completions = &completions
-		}
-
-		if parallelismArg, ok := request.GetArguments()["parallelism"].(float64); ok {
-			parallelism := int32(parallelismArg)
-			params.Parallelism = &parallelism
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if envArg, ok := request.GetArguments()["env"].(map[string]interface{}); ok {
-			params.Env = envArg
-		}
-
-		if imagePullPolicyArg, ok := request.GetArguments()["image_pull_policy"].(string); ok && imagePullPolicyArg != "" {
-			params.ImagePullPolicy = imagePullPolicyArg
-		}
-
-		if imagePullSecretsArg, ok := request.GetArguments()["image_pull_secrets"].([]interface{}); ok {
-			params.ImagePullSecrets = imagePullSecretsArg
-		}
+		setArg(request, "command", &params.Command)
+		setArg(request, "args", &params.Args)
+		setArg(request, "restart_policy", &params.RestartPolicy)
+		params.BackoffLimit = optionalInt[int32](request, "backoff_limit")
+		params.Completions = optionalInt[int32](request, "completions")
+		params.Parallelism = optionalInt[int32](request, "parallelism")
+		setArg(request, "labels", &params.Labels)
+		setArg(request, "env", &params.Env)
+		setArg(request, "image_pull_policy", &params.ImagePullPolicy)
+		setArg(request, "image_pull_secrets", &params.ImagePullSecrets)
 
 		job := factory.NewJob(params)
 		result, err := job.Create(ctx, cm)
@@ -272,10 +235,7 @@ func listJobsHandler(cm kai.ClusterManager, factory JobFactory) toolHandler {
 
 		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
-		var labelSelector string
-		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = labelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		params := kai.JobParams{
 			Namespace: namespace,
@@ -343,14 +303,8 @@ func updateJobHandler(cm kai.ClusterManager, factory JobFactory) toolHandler {
 			Namespace: namespace,
 		}
 
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if parallelismArg, ok := request.GetArguments()["parallelism"].(float64); ok {
-			parallelism := int32(parallelismArg)
-			params.Parallelism = &parallelism
-		}
+		setArg(request, "labels", &params.Labels)
+		params.Parallelism = optionalInt[int32](request, "parallelism")
 
 		job := factory.NewJob(params)
 		result, err := job.Update(ctx, cm)

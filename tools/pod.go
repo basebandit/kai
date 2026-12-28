@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -50,14 +51,14 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("image",
 			mcp.Required(),
 			mcp.Description("Container image to use for the pod"),
 		),
 		mcp.WithArray("command",
-			mcp.Description("Overrides the image entrypoint"),
+			mcp.Description(descCommand),
 			mcp.WithStringItems(),
 		),
 		mcp.WithArray("args",
@@ -68,14 +69,14 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Description("Name of the container (defaults to pod name)"),
 		),
 		mcp.WithString("container_port",
-			mcp.Description("Container port to expose (format: 'port' or 'port/protocol')"),
+			mcp.Description(descContainerPort),
 		),
 		mcp.WithObject("env"),
 		mcp.WithArray("image_pull_secrets",
 			mcp.WithStringItems(),
 		),
 		mcp.WithString("image_pull_policy",
-			mcp.Description("Always, IfNotPresent or Never"),
+			mcp.Description(descPullPolicyValues),
 		),
 		mcp.WithString("restart_policy",
 			mcp.Description("Restart policy for the pod (Always, OnFailure, Never)"),
@@ -95,10 +96,10 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 		readOnlyAnnotation("List pods"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 		mcp.WithString("field_selector",
 			mcp.Description("Field selector to filter pods"),
@@ -114,7 +115,7 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -127,7 +128,7 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithBoolean("force",
 			mcp.Description("Force deletes the pod if set to true"),
@@ -146,7 +147,7 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Description("Name of the container (defaults to the first container)"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithNumber("tail",
 			mcp.Description("Number of latest lines (default 100)"),
@@ -166,112 +167,68 @@ func createPodHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_pod"))
 
-		params := kai.PodParams{
-			RestartPolicy: "Always", // Default restart policy
-		}
-
-		name, err := nameFromRequest(request)
+		params, err := newPodParams(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		imageArg, ok := request.GetArguments()["image"]
-		if !ok || imageArg == nil {
-			return mcp.NewToolResultError(errMissingImage), nil
-		}
-
-		image, ok := imageArg.(string)
-		if !ok || image == "" {
-			return mcp.NewToolResultError(errEmptyImage), nil
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params.Name = name
-		params.Image = image
-		params.Namespace = namespace
-
-		if commandArg, ok := request.GetArguments()["command"].([]interface{}); ok {
-			params.Command = commandArg
-		}
-
-		if argsArg, ok := request.GetArguments()["args"].([]interface{}); ok {
-			params.Args = argsArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if containerNameArg, ok := request.GetArguments()["container_name"].(string); ok && containerNameArg != "" {
-			params.ContainerName = containerNameArg
-		} else {
-			params.ContainerName = name
-		}
-
-		containerPort, err := containerPortFromRequest(request)
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		params.ContainerPort = containerPort
-
-		if envArg, ok := request.GetArguments()["env"].(map[string]interface{}); ok {
-			params.Env = envArg
-		}
-
-		if imagePullPolicyArg, ok := request.GetArguments()["image_pull_policy"].(string); ok {
-			errMsg := validateImagePullPolicy(imagePullPolicyArg)
-			if errMsg != nil {
-				return mcp.NewToolResultError(errMsg.Error()), nil
-			}
-			params.ImagePullPolicy = imagePullPolicyArg
-		}
-
-		if imagePullSecretsArg, ok := request.GetArguments()["image_pull_secrets"].([]interface{}); ok {
-			params.ImagePullSecrets = imagePullSecretsArg
-		}
-
-		if restartPolicyArg, ok := request.GetArguments()["restart_policy"].(string); ok {
-			errMsg := validateRestartPolicy(restartPolicyArg)
-			if errMsg != nil {
-				return mcp.NewToolResultError(errMsg.Error()), nil
-			}
-			params.RestartPolicy = restartPolicyArg
-		}
-
-		if nodeSelectorArg, ok := request.GetArguments()["node_selector"].(map[string]interface{}); ok {
-			params.NodeSelector = nodeSelectorArg
-		}
-
-		if serviceAccountArg, ok := request.GetArguments()["service_account"].(string); ok && serviceAccountArg != "" {
-			params.ServiceAccountName = serviceAccountArg
 		}
 
 		pod := factory.NewPod(params)
-
-		resultText, err := pod.Create(ctx, cm)
+		result, err := pod.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create Pod",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		return mcp.NewToolResultText(resultText), nil
+		return mcp.NewToolResultText(result), nil
 	}
+}
+
+func newPodParams(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.PodParams, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return kai.PodParams{}, err
+	}
+	image, err := requiredString(request, "image")
+	if err != nil {
+		return kai.PodParams{}, err
+	}
+	namespace := namespaceFromRequest(request, cm)
+	port, err := containerPortFromRequest(request)
+	if err != nil {
+		return kai.PodParams{}, err
+	}
+
+	params := kai.PodParams{
+		Name:               name,
+		Namespace:          namespace,
+		Image:              image,
+		ContainerName:      cmp.Or(request.GetString("container_name", ""), name),
+		ContainerPort:      port,
+		RestartPolicy:      "Always",
+		ServiceAccountName: request.GetString("service_account", ""),
+	}
+	setArg(request, "command", &params.Command)
+	setArg(request, "args", &params.Args)
+	setArg(request, "labels", &params.Labels)
+	setArg(request, "env", &params.Env)
+	setArg(request, "image_pull_secrets", &params.ImagePullSecrets)
+	setArg(request, "node_selector", &params.NodeSelector)
+	if err := setImagePullPolicy(request, &params.ImagePullPolicy); err != nil {
+		return kai.PodParams{}, err
+	}
+	setArg(request, "restart_policy", &params.RestartPolicy)
+	return params, validateRestartPolicy(params.RestartPolicy)
 }
 
 func listPodsHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_pods"))
 
-		var allNamespaces bool
-
-		if allNamespacesArg, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = allNamespacesArg
-		}
+		allNamespaces, _ := request.GetArguments()["all_namespaces"].(bool)
 
 		var namespace string
 		if !allNamespaces {
@@ -282,15 +239,9 @@ func listPodsHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 			}
 		}
 
-		var labelSelector string
-		if LabelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = LabelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
-		var fieldSelector string
-		if fieldSelectorArg, ok := request.GetArguments()["field_selector"].(string); ok {
-			fieldSelector = fieldSelectorArg
-		}
+		fieldSelector := request.GetString("field_selector", "")
 
 		limit := int64(0) // default to unlimited
 		if limitArg, ok := request.GetArguments()["limit"].(float64); ok && limitArg > 0 {
@@ -362,10 +313,7 @@ func deletePodHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 
 		namespace := namespaceFromRequest(request, cm)
 
-		var force bool
-		if forceArg, ok := request.GetArguments()["force"].(bool); ok {
-			force = forceArg
-		}
+		force, _ := request.GetArguments()["force"].(bool)
 
 		params := kai.PodParams{
 			Name:      name,
@@ -393,32 +341,21 @@ func streamLogsHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "stream_pod_logs"))
 
-		podArg, ok := request.GetArguments()["pod"]
-		if !ok || podArg == nil {
-			return mcp.NewToolResultError(errMissingPod), nil
-		}
-
-		podName, ok := podArg.(string)
-		if !ok || podName == "" {
-			return mcp.NewToolResultError(errEmptyPod), nil
+		podName, err := requiredString(request, "pod")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		namespace := namespaceFromRequest(request, cm)
 
-		var containerName string
-		if containerArg, ok := request.GetArguments()["container"].(string); ok {
-			containerName = containerArg
-		}
+		containerName := request.GetString("container", "")
 
 		var tailLines int64 // Default to all lines
 		if tailArg, ok := request.GetArguments()["tail"].(float64); ok {
 			tailLines = int64(tailArg)
 		}
 
-		var previous bool
-		if previousArg, ok := request.GetArguments()["previous"].(bool); ok {
-			previous = previousArg
-		}
+		previous, _ := request.GetArguments()["previous"].(bool)
 
 		var sinceDuration *time.Duration
 		if sinceArg, ok := request.GetArguments()["since"].(string); ok && sinceArg != "" {

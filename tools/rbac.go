@@ -13,7 +13,7 @@ import (
 // RegisterRBACTools registers read-only RBAC inspection tools.
 func RegisterRBACTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	nsArg := mcp.WithString("namespace",
-		mcp.Description("Defaults to the current namespace"),
+		mcp.Description(descNamespace),
 	)
 	allNsArg := mcp.WithBoolean("all_namespaces")
 	nameArg := mcp.WithString("name",
@@ -50,13 +50,8 @@ func rbacListHandler(cm kai.ClusterManager, kind string) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_"+kind))
 		rbac := cluster.RBAC{Page: pageFromRequest(request)}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			rbac.Namespace = ns
-		}
-		allNamespaces := false
-		if all, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = all
-		}
+		setArg(request, "namespace", &rbac.Namespace)
+		allNamespaces, _ := request.GetArguments()["all_namespaces"].(bool)
 
 		var (
 			result string
@@ -84,19 +79,14 @@ func rbacListHandler(cm kai.ClusterManager, kind string) toolHandler {
 func rbacGetHandler(cm kai.ClusterManager, kind string) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_"+kind))
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		rbac := cluster.RBAC{Name: name}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			rbac.Namespace = ns
-		}
+		setArg(request, "namespace", &rbac.Namespace)
 
-		var (
-			result string
-			err    error
-		)
+		var result string
 		switch kind {
 		case "role":
 			result, err = rbac.GetRole(ctx, cm)

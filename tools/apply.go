@@ -39,13 +39,8 @@ func applyYAMLHandler(cm kai.ClusterManager) toolHandler {
 		}
 
 		apply := cluster.Apply{Manifest: manifest}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			apply.Namespace = ns
-		}
-
-		if force, ok := request.GetArguments()["force"].(bool); ok {
-			apply.Force = force
-		}
+		setArg(request, "namespace", &apply.Namespace)
+		setArg(request, "force", &apply.Force)
 
 		result, err := apply.Run(ctx, cm)
 		if err != nil {

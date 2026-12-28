@@ -1,7 +1,9 @@
 package tools
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -65,10 +67,10 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 		readOnlyAnnotation("List services"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 
@@ -81,7 +83,7 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -94,7 +96,7 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("type",
 			mcp.Description("Service type (ClusterIP, NodePort, LoadBalancer, ExternalName)"),
@@ -135,7 +137,7 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Description("Deletes every matching service. Ignored when name is set"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -148,13 +150,13 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("type",
 			mcp.Description("Service type (ClusterIP, NodePort, LoadBalancer, ExternalName)"),
 		),
 		mcp.WithObject("labels",
-			mcp.Description("Labels to add or update"),
+			mcp.Description(descUpdateLabels),
 		),
 		mcp.WithObject("selector",
 			mcp.Description("Replaces the existing selector"),
@@ -187,7 +189,7 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithObject("patch",
 			mcp.Required(),
@@ -204,10 +206,7 @@ func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) toolHand
 
 		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
-		var labelSelector string
-		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = labelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		params := kai.ServiceParams{
 			Namespace: namespace, // will be used if allNamespaces is false
@@ -266,154 +265,94 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHan
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_service"))
 
-		params := kai.ServiceParams{}
-
-		name, err := nameFromRequest(request)
+		params, err := newServiceParams(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		portsArg, ok := request.GetArguments()["ports"]
-		if !ok || portsArg == nil {
-			return mcp.NewToolResultError(errMissingPorts), nil
-		}
-
-		portsArray, ok := portsArg.([]interface{})
-		if !ok || len(portsArray) == 0 {
-			return mcp.NewToolResultError(errEmptyPorts), nil
-		}
-
-		ports, err := processPortsArray(portsArray)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Invalid ports configuration: %v", err)), nil
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		var serviceType string
-		if typeArg, ok := request.GetArguments()["type"].(string); ok && typeArg != "" {
-			validTypes := map[string]bool{
-				"ClusterIP":    true,
-				"NodePort":     true,
-				"LoadBalancer": true,
-				"ExternalName": true,
-			}
-			if !validTypes[typeArg] {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid service type: %s", typeArg)), nil
-			}
-			serviceType = typeArg
-		} else {
-			serviceType = "ClusterIP" // Default to ClusterIP
-		}
-
-		var selector map[string]interface{}
-		if selectorArg, ok := request.GetArguments()["selector"].(map[string]interface{}); ok && len(selectorArg) > 0 {
-			selector = selectorArg
-		}
-
-		var labels map[string]interface{}
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok && len(labelsArg) > 0 {
-			labels = labelsArg
-		}
-
-		var clusterIP string
-		if clusterIPArg, ok := request.GetArguments()["cluster_ip"].(string); ok && clusterIPArg != "" {
-			clusterIP = clusterIPArg
-		}
-
-		var externalIPs []string
-		if externalIPsArg, ok := request.GetArguments()["external_ips"].([]interface{}); ok && len(externalIPsArg) > 0 {
-			for _, ip := range externalIPsArg {
-				if ipStr, ok := ip.(string); ok && ipStr != "" {
-					externalIPs = append(externalIPs, ipStr)
-				}
-			}
-		}
-
-		var externalName string
-		if externalNameArg, ok := request.GetArguments()["external_name"].(string); ok && externalNameArg != "" {
-			externalName = externalNameArg
-		}
-
-		var sessionAffinity string
-		if sessionAffinityArg, ok := request.GetArguments()["session_affinity"].(string); ok && sessionAffinityArg != "" {
-			validAffinities := map[string]bool{
-				"None":     true,
-				"ClientIP": true,
-			}
-			if !validAffinities[sessionAffinityArg] {
-				return mcp.NewToolResultError(fmt.Sprintf("Invalid session affinity: %s", sessionAffinityArg)), nil
-			}
-			sessionAffinity = sessionAffinityArg
-		}
-
-		params.Name = name
-		params.Namespace = namespace
-		params.Type = serviceType
-		params.Selector = selector
-		params.Labels = labels
-		params.Ports = ports
-		params.ClusterIP = clusterIP
-		params.ExternalIPs = externalIPs
-		params.ExternalName = externalName
-		params.SessionAffinity = sessionAffinity
-
-		if params.Type == "ExternalName" && params.ExternalName == "" {
-			return mcp.NewToolResultError("ExternalName must be specified for ExternalName service type"), nil
-		}
-
 		service := factory.NewService(params)
-		resultText, err := service.Create(ctx, cm)
+		result, err := service.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create service",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		return mcp.NewToolResultText(resultText), nil
+		return mcp.NewToolResultText(result), nil
 	}
+}
+
+func newServiceParams(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.ServiceParams, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return kai.ServiceParams{}, err
+	}
+
+	if request.GetArguments()["ports"] == nil {
+		return kai.ServiceParams{}, errors.New(errMissingPorts)
+	}
+	portsArg, _ := request.GetArguments()["ports"].([]interface{})
+	if len(portsArg) == 0 {
+		return kai.ServiceParams{}, errors.New(errEmptyPorts)
+	}
+	ports, err := parseServicePorts(portsArg)
+	if err != nil {
+		return kai.ServiceParams{}, fmt.Errorf("invalid ports configuration: %w", err)
+	}
+
+	params := kai.ServiceParams{
+		Name:            name,
+		Namespace:       namespaceFromRequest(request, cm),
+		Ports:           ports,
+		Type:            cmp.Or(request.GetString("type", ""), "ClusterIP"),
+		ClusterIP:       request.GetString("cluster_ip", ""),
+		ExternalName:    request.GetString("external_name", ""),
+		SessionAffinity: request.GetString("session_affinity", ""),
+	}
+	setArg(request, "selector", &params.Selector)
+	setArg(request, "labels", &params.Labels)
+	for _, ip := range optionalStrings(request, "external_ips") {
+		if ip != "" {
+			params.ExternalIPs = append(params.ExternalIPs, ip)
+		}
+	}
+
+	return params, validateServiceParams(params)
+}
+
+func validateServiceParams(params kai.ServiceParams) error {
+	switch params.Type {
+	case "ClusterIP", "NodePort", "LoadBalancer", "ExternalName":
+	default:
+		return fmt.Errorf("invalid service type: %s", params.Type)
+	}
+
+	switch params.SessionAffinity {
+	case "", "None", "ClientIP":
+	default:
+		return fmt.Errorf("invalid session affinity: %s", params.SessionAffinity)
+	}
+
+	if params.Type == "ExternalName" && params.ExternalName == "" {
+		return errors.New("ExternalName must be specified for ExternalName service type")
+	}
+	return nil
 }
 
 func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_service"))
 
-		params := kai.ServiceParams{}
-
-		namespace := namespaceFromRequest(request, cm)
-		params.Namespace = namespace
-
-		nameArg, nameOk := request.GetArguments()["name"]
-		if nameOk && nameArg != nil {
-			name, ok := nameArg.(string)
-			if !ok || name == "" {
-				return mcp.NewToolResultError(errEmptyName), nil
-			}
-			params.Name = name
-		}
-
-		labelsArg, labelsOk := request.GetArguments()["labels"]
-		if labelsOk && labelsArg != nil {
-			labels, ok := labelsArg.(map[string]interface{})
-			if !ok {
-				return mcp.NewToolResultError(errMissingLabels), nil
-			}
-			if len(labels) == 0 {
-				return mcp.NewToolResultError(errEmptyLabels), nil
-			}
-			params.Labels = labels
-		}
-
-		if !nameOk && !labelsOk {
-			return mcp.NewToolResultError(errNoNameOrLabelsParams), nil
+		params, err := serviceToDelete(request, cm)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		service := factory.NewService(params)
-
-		resultText, err := service.Delete(ctx, cm)
+		result, err := service.Delete(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to delete service",
 				slog.String("name", params.Name),
@@ -423,128 +362,163 @@ func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHan
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		return mcp.NewToolResultText(resultText), nil
+		return mcp.NewToolResultText(result), nil
 	}
 }
 
-// processPortsArray processes the ports array from the request
-func processPortsArray(portsArray []interface{}) ([]kai.ServicePort, error) {
-	var ports []kai.ServicePort
+// serviceToDelete selects by name, by labels, or by both.
+func serviceToDelete(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.ServiceParams, error) {
+	params := kai.ServiceParams{Namespace: namespaceFromRequest(request, cm)}
 
-	for i, port := range portsArray {
-		portObj, ok := port.(map[string]interface{})
-		if !ok {
-			return nil, fmt.Errorf("port %d: must be an object", i)
-		}
-
-		portArg, ok := portObj["port"]
-		if !ok || portArg == nil {
-			return nil, fmt.Errorf("port %d: required field 'port' is missing", i)
-		}
-
-		var portNum int32
-		switch p := portArg.(type) {
-		case float64:
-			portNum = int32(p)
-		case int:
-			portNum = int32(p)
-		case string:
-			pNum, err := strconv.ParseInt(p, 10, 32)
-			if err != nil {
-				return nil, fmt.Errorf("port %d: invalid port number: %v", i, err)
-			}
-			portNum = int32(pNum)
-		default:
-			return nil, fmt.Errorf("port %d: unsupported port type: %T", i, p)
-		}
-
-		if portNum <= 0 || portNum > 65535 {
-			return nil, fmt.Errorf("port %d: port number must be between 1 and 65535", i)
-		}
-
-		servicePort := kai.ServicePort{
-			Port: portNum,
-		}
-
-		if nameArg, ok := portObj["name"].(string); ok && nameArg != "" {
-			servicePort.Name = nameArg
-		}
-
-		if targetPortArg, ok := portObj["targetPort"]; ok && targetPortArg != nil {
-			switch tp := targetPortArg.(type) {
-			case float64:
-				if tp <= 0 || tp > 65535 {
-					return nil, fmt.Errorf("port %d: targetPort must be between 1 and 65535", i)
-				}
-				servicePort.TargetPort = int32(tp)
-			case int:
-				if tp <= 0 || tp > 65535 {
-					return nil, fmt.Errorf("port %d: targetPort must be between 1 and 65535", i)
-				}
-				servicePort.TargetPort = int32(tp)
-			case string:
-				if num, err := strconv.ParseInt(tp, 10, 32); err == nil {
-					if num <= 0 || num > 65535 {
-						return nil, fmt.Errorf("port %d: targetPort must be between 1 and 65535", i)
-					}
-					servicePort.TargetPort = int32(num)
-				} else {
-					servicePort.TargetPort = tp
-				}
-			default:
-				return nil, fmt.Errorf("port %d: unsupported targetPort type: %T", i, tp)
-			}
-		} else {
-			servicePort.TargetPort = portNum
-		}
-
-		if nodePortArg, ok := portObj["nodePort"]; ok && nodePortArg != nil {
-			var nodePort int32
-			switch np := nodePortArg.(type) {
-			case float64:
-				nodePort = int32(np)
-			case int:
-				nodePort = int32(np)
-			case string:
-				npNum, err := strconv.ParseInt(np, 10, 32)
-				if err != nil {
-					return nil, fmt.Errorf("port %d: invalid nodePort: %v", i, err)
-				}
-				nodePort = int32(npNum)
-			default:
-				return nil, fmt.Errorf("port %d: unsupported nodePort type: %T", i, np)
-			}
-
-			// Validate nodePort range (Kubernetes uses 30000-32767 by default)
-			// https://kubernetes.io/docs/concepts/services-networking/service/#type-nodeport
-			if nodePort < 30000 || nodePort > 32767 {
-				return nil, fmt.Errorf("port %d: nodePort must be between 30000 and 32767", i)
-			}
-			servicePort.NodePort = nodePort
-		}
-
-		if protocolArg, ok := portObj["protocol"].(string); ok && protocolArg != "" {
-			protocol := protocolArg
-			validProtocols := map[string]bool{
-				"TCP":  true,
-				"UDP":  true,
-				"SCTP": true,
-				"tcp":  true,
-				"udp":  true,
-				"sctp": true,
-			}
-			if !validProtocols[protocol] {
-				return nil, fmt.Errorf("port %d: invalid protocol: %s", i, protocol)
-			}
-			servicePort.Protocol = protocol
-		} else {
-			servicePort.Protocol = "TCP" // Default to TCP
-		}
-
-		ports = append(ports, servicePort)
+	args := request.GetArguments()
+	_, hasName := args["name"]
+	_, hasLabels := args["labels"]
+	if !hasName && !hasLabels {
+		return params, errors.New(errNoNameOrLabelsParams)
 	}
 
+	if args["name"] != nil {
+		setArg(request, "name", &params.Name)
+		if params.Name == "" {
+			return params, errors.New(errEmptyName)
+		}
+	}
+
+	if args["labels"] != nil {
+		labels, ok := args["labels"].(map[string]interface{})
+		if !ok {
+			return params, errors.New(errMissingLabels)
+		}
+		if len(labels) == 0 {
+			return params, errors.New(errEmptyLabels)
+		}
+		params.Labels = labels
+	}
+
+	return params, nil
+}
+
+func parseServicePorts(items []interface{}) ([]kai.ServicePort, error) {
+	ports := make([]kai.ServicePort, 0, len(items))
+	for i, item := range items {
+		port, err := parseServicePort(item)
+		if err != nil {
+			return nil, fmt.Errorf("port %d: %w", i, err)
+		}
+		ports = append(ports, port)
+	}
 	return ports, nil
+}
+
+func parseServicePort(item interface{}) (kai.ServicePort, error) {
+	fields, ok := item.(map[string]interface{})
+	if !ok {
+		return kai.ServicePort{}, errors.New("must be an object")
+	}
+
+	number, err := parseServicePortNumber(fields["port"])
+	if err != nil {
+		return kai.ServicePort{}, err
+	}
+	targetPort, err := parseTargetPort(fields["targetPort"], number)
+	if err != nil {
+		return kai.ServicePort{}, err
+	}
+	nodePort, err := parseNodePort(fields["nodePort"])
+	if err != nil {
+		return kai.ServicePort{}, err
+	}
+
+	port := kai.ServicePort{Port: number, TargetPort: targetPort, NodePort: nodePort, Protocol: "TCP"}
+	if name, ok := fields["name"].(string); ok {
+		port.Name = name
+	}
+	if protocol, ok := fields["protocol"].(string); ok && protocol != "" {
+		switch protocol {
+		case "TCP", "UDP", "SCTP", "tcp", "udp", "sctp":
+			port.Protocol = protocol
+		default:
+			return kai.ServicePort{}, fmt.Errorf("invalid protocol: %s", protocol)
+		}
+	}
+	return port, nil
+}
+
+func parseServicePortNumber(value interface{}) (int32, error) {
+	var number int32
+	switch v := value.(type) {
+	case nil:
+		return 0, errors.New("required field 'port' is missing")
+	case float64:
+		number = int32(v)
+	case int:
+		number = int32(v)
+	case string:
+		n, err := strconv.ParseInt(v, 10, 32)
+		if err != nil {
+			return 0, fmt.Errorf("invalid port number: %w", err)
+		}
+		number = int32(n)
+	default:
+		return 0, fmt.Errorf("unsupported port type: %T", v)
+	}
+
+	if number <= 0 || number > 65535 {
+		return 0, errors.New("port number must be between 1 and 65535")
+	}
+	return number, nil
+}
+
+// parseTargetPort returns a number, or the name of a container port.
+func parseTargetPort(value interface{}, fallback int32) (interface{}, error) {
+	var number float64
+	switch v := value.(type) {
+	case nil:
+		return fallback, nil
+	case float64:
+		number = v
+	case int:
+		number = float64(v)
+	case string:
+		n, err := strconv.ParseInt(v, 10, 32)
+		if err != nil {
+			return v, nil
+		}
+		number = float64(n)
+	default:
+		return nil, fmt.Errorf("unsupported targetPort type: %T", v)
+	}
+
+	if number <= 0 || number > 65535 {
+		return nil, errors.New("targetPort must be between 1 and 65535")
+	}
+	return int32(number), nil
+}
+
+func parseNodePort(value interface{}) (int32, error) {
+	var number int32
+	switch v := value.(type) {
+	case nil:
+		return 0, nil
+	case float64:
+		number = int32(v)
+	case int:
+		number = int32(v)
+	case string:
+		n, err := strconv.ParseInt(v, 10, 32)
+		if err != nil {
+			return 0, fmt.Errorf("invalid nodePort: %w", err)
+		}
+		number = int32(n)
+	default:
+		return 0, fmt.Errorf("unsupported nodePort type: %T", v)
+	}
+
+	// The API server's default range.
+	if number < 30000 || number > 32767 {
+		return 0, errors.New("nodePort must be between 30000 and 32767")
+	}
+	return number, nil
 }
 
 func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
@@ -561,47 +535,24 @@ func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHan
 			Namespace: namespace,
 		}
 
-		if serviceType, ok := request.GetArguments()["type"].(string); ok && serviceType != "" {
-			params.Type = serviceType
-		}
-
-		if labels, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labels
-		}
-
-		if selector, ok := request.GetArguments()["selector"].(map[string]interface{}); ok {
-			params.Selector = selector
-		}
+		setArg(request, "type", &params.Type)
+		setArg(request, "labels", &params.Labels)
+		setArg(request, "selector", &params.Selector)
 
 		if portsArg, ok := request.GetArguments()["ports"].([]interface{}); ok && len(portsArg) > 0 {
-			ports, err := processPortsArray(portsArg)
+			ports, err := parseServicePorts(portsArg)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
 			params.Ports = ports
 		}
 
-		if clusterIP, ok := request.GetArguments()["cluster_ip"].(string); ok && clusterIP != "" {
-			params.ClusterIP = clusterIP
-		}
+		setArg(request, "cluster_ip", &params.ClusterIP)
 
-		if externalIPsArg, ok := request.GetArguments()["external_ips"].([]interface{}); ok {
-			externalIPs := make([]string, 0, len(externalIPsArg))
-			for _, ip := range externalIPsArg {
-				if ipStr, ok := ip.(string); ok {
-					externalIPs = append(externalIPs, ipStr)
-				}
-			}
-			params.ExternalIPs = externalIPs
-		}
+		params.ExternalIPs = optionalStrings(request, "external_ips")
 
-		if externalName, ok := request.GetArguments()["external_name"].(string); ok && externalName != "" {
-			params.ExternalName = externalName
-		}
-
-		if sessionAffinity, ok := request.GetArguments()["session_affinity"].(string); ok && sessionAffinity != "" {
-			params.SessionAffinity = sessionAffinity
-		}
+		setArg(request, "external_name", &params.ExternalName)
+		setArg(request, "session_affinity", &params.SessionAffinity)
 
 		service := factory.NewService(params)
 		resultText, err := service.Update(ctx, cm)

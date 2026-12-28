@@ -37,9 +37,7 @@ func deleteYAMLHandler(cm kai.ClusterManager) toolHandler {
 		}
 
 		del := cluster.Delete{Manifest: manifest}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			del.Namespace = ns
-		}
+		setArg(request, "namespace", &del.Namespace)
 
 		result, err := del.Run(ctx, cm)
 		if err != nil {
