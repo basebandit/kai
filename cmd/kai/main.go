@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"runtime/debug"
-	"strings"
 	"syscall"
 	"time"
 
@@ -23,101 +21,35 @@ var (
 	date    = "unknown"
 )
 
-// buildVersion returns the version set by the release build, or else the one
-// that "go install" records in the binary.
-func buildVersion(linked string, info *debug.BuildInfo) string {
-	if linked != "dev" || info == nil || info.Main.Version == "" || info.Main.Version == "(devel)" {
-		return linked
-	}
-	return strings.TrimPrefix(info.Main.Version, "v")
-}
-
-type options struct {
-	kubeconfig     string
-	contextName    string
-	inCluster      bool
-	transport      string
-	sseAddr        string
-	logFormat      string
-	logLevel       string
-	tlsCert        string
-	tlsKey         string
-	requestTimeout time.Duration
-	metricsEnabled bool
-	metricsAddr    string
-	authToken      string
-	allowedOrigins string
-	readOnly       bool
-	enableTools    string
-	disableTools   string
-	namespaces     string
-	kubeQPS        float64
-	kubeBurst      int
-	showVersion    bool
-}
-
-func parseFlags() options {
-	var o options
-	flag.StringVar(&o.kubeconfig, "kubeconfig", "", "Path to kubeconfig file (default: KUBECONFIG, then ~/.kube/config)")
-	flag.StringVar(&o.contextName, "context", "local", "Name for the loaded context")
-	flag.BoolVar(&o.inCluster, "in-cluster", false, "Use in-cluster Kubernetes configuration (for running inside a pod)")
-	flag.StringVar(&o.transport, "transport", "stdio", "Transport mode: stdio (default), streamable-http, or sse-legacy. \"sse\" is accepted as a deprecated alias of \"sse-legacy\".")
-	flag.StringVar(&o.sseAddr, "sse-addr", ":8080", "Address for the HTTP listener (used with streamable-http or sse-legacy). The flag name is kept for backwards compatibility.")
-	flag.StringVar(&o.logFormat, "log-format", "json", "Log format: json (default) or text")
-	flag.StringVar(&o.logLevel, "log-level", "info", "Log level: debug, info, warn, error")
-	flag.StringVar(&o.tlsCert, "tls-cert", "", "Path to TLS certificate file (enables HTTPS for SSE)")
-	flag.StringVar(&o.tlsKey, "tls-key", "", "Path to TLS private key file (enables HTTPS for SSE)")
-	flag.DurationVar(&o.requestTimeout, "request-timeout", 30*time.Second, "Timeout for Kubernetes API requests")
-	flag.BoolVar(&o.metricsEnabled, "metrics", true, "Enable Prometheus metrics endpoint at /metrics")
-	flag.StringVar(&o.metricsAddr, "metrics-addr", "", "Serve /metrics on this separate address instead of the MCP listener")
-	flag.StringVar(&o.authToken, "auth-token", "", "Bearer token required on the HTTP MCP endpoints. Prefer the KAI_AUTH_TOKEN environment variable: flags are visible in the process list")
-	flag.StringVar(&o.allowedOrigins, "allowed-origins", "", "Comma-separated browser origins allowed to call the HTTP MCP endpoints (default: pages on localhost only)")
-	flag.BoolVar(&o.readOnly, "read-only", false, "Register only read-only tools and refuse any Kubernetes request that could change the cluster")
-	flag.StringVar(&o.enableTools, "enable-tools", "", "Comma-separated tools to register (default all)")
-	flag.StringVar(&o.disableTools, "disable-tools", "", "Comma-separated tools to leave out; wins over --enable-tools")
-	flag.StringVar(&o.namespaces, "namespaces", "", "Comma-separated namespaces Kai may access; cluster-scoped resources and all-namespace queries are refused")
-	flag.Float64Var(&o.kubeQPS, "kube-qps", 50, "Maximum sustained requests per second to each Kubernetes API server")
-	flag.IntVar(&o.kubeBurst, "kube-burst", 100, "Maximum burst of requests to each Kubernetes API server")
-	flag.BoolVar(&o.showVersion, "version", false, "Show version information")
-	flag.Parse()
-
-	if o.authToken == "" {
-		o.authToken = os.Getenv("KAI_AUTH_TOKEN")
-	}
-	return o
-}
-
 func main() {
+	if err := run(parseFlags()); err != nil {
+		slog.Error("kai failed", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+}
+
+func run(o options) error {
 	info, _ := debug.ReadBuildInfo()
 	version = buildVersion(version, info)
-
-	o := parseFlags()
-	slog.SetDefault(initLogger(o.logFormat, o.logLevel))
-
 	if o.showVersion {
 		fmt.Printf("kai version %s (commit: %s, built: %s)\n", version, commit, date)
-		return
+		return nil
 	}
+
+	slog.SetDefault(initLogger(o.logFormat, o.logLevel))
 
 	cm, err := connect(o)
 	if err != nil {
-		os.Exit(1)
+		return err
 	}
-
-	s := newServer(o, cm)
-	if err := s.CheckToolFilters(); err != nil {
-		slog.Error("invalid tool filter", slog.String("error", err.Error()))
-		os.Exit(1)
+	s, err := newServer(o, cm)
+	if err != nil {
+		return err
 	}
-
-	if err := serveUntilSignal(o, s, cm); err != nil {
-		slog.Error("server error", slog.String("error", err.Error()))
-		os.Exit(1)
-	}
-	slog.Info("server stopped")
+	return serveUntilSignal(o, s, cm)
 }
 
-// connect loads the cluster configuration and logs the outcome.
+// connect loads the kubeconfig, or the pod's own credentials with -in-cluster.
 func connect(o options) (*cluster.Manager, error) {
 	cm := cluster.New(
 		cluster.WithRequestTimeout(o.requestTimeout),
@@ -129,7 +61,6 @@ func connect(o options) (*cluster.Manager, error) {
 
 	if o.inCluster {
 		if err := cm.LoadInClusterConfig(o.contextName); err != nil {
-			slog.Error("failed to load in-cluster config", slog.String("error", err.Error()))
 			return nil, err
 		}
 		slog.Info("in-cluster config loaded", slog.String("context", o.contextName))
@@ -137,11 +68,7 @@ func connect(o options) (*cluster.Manager, error) {
 	}
 
 	if err := cm.LoadKubeConfig(o.contextName, o.kubeconfig); err != nil {
-		slog.Error("failed to load kubeconfig",
-			slog.String("path", o.kubeconfig),
-			slog.String("error", err.Error()),
-		)
-		return nil, err
+		return nil, fmt.Errorf("failed to load kubeconfig %q: %w", o.kubeconfig, err)
 	}
 	slog.Info("kubeconfig loaded",
 		slog.String("path", o.kubeconfig),
@@ -150,7 +77,8 @@ func connect(o options) (*cluster.Manager, error) {
 	return cm, nil
 }
 
-func newServer(o options, cm *cluster.Manager) *kai.Server {
+// newServer registers every tool that the options allow.
+func newServer(o options, cm *cluster.Manager) (*kai.Server, error) {
 	disabledTools := splitList(o.disableTools)
 	if o.inCluster {
 		// These listen on localhost, which inside a pod nobody else can reach.
@@ -175,7 +103,10 @@ func newServer(o options, cm *cluster.Manager) *kai.Server {
 
 	s := kai.NewServer(opts...)
 	registerAllTools(s, cm)
-	return s
+	if err := s.CheckToolFilters(); err != nil {
+		return nil, fmt.Errorf("invalid tool filter: %w", err)
+	}
+	return s, nil
 }
 
 // serveUntilSignal returns when the transport ends or the process is told to stop.
@@ -188,6 +119,9 @@ func serveUntilSignal(o options, s *kai.Server, cm *cluster.Manager) error {
 
 	select {
 	case err := <-served:
+		if err == nil {
+			slog.Info("server stopped")
+		}
 		return err
 	case sig := <-stop:
 		slog.Info("shutdown initiated", slog.String("signal", sig.String()))
@@ -199,6 +133,7 @@ func serveUntilSignal(o options, s *kai.Server, cm *cluster.Manager) error {
 		slog.Error("shutdown error", slog.String("error", err.Error()))
 	}
 	cm.StopAllPortForwards()
+	slog.Info("server stopped")
 	return nil
 }
 
@@ -221,45 +156,6 @@ func serve(o options, s *kai.Server) error {
 	default:
 		return fmt.Errorf("unknown transport %q (valid: stdio, streamable-http, sse-legacy)", o.transport)
 	}
-}
-
-// splitList parses a comma-separated flag value, dropping blanks.
-func splitList(value string) []string {
-	var items []string
-	for item := range strings.SplitSeq(value, ",") {
-		if item = strings.TrimSpace(item); item != "" {
-			items = append(items, item)
-		}
-	}
-	return items
-}
-
-func initLogger(format, level string) *slog.Logger {
-	var lvl slog.Level
-	switch level {
-	case "debug":
-		lvl = slog.LevelDebug
-	case "warn":
-		lvl = slog.LevelWarn
-	case "error":
-		lvl = slog.LevelError
-	default:
-		lvl = slog.LevelInfo
-	}
-
-	opts := &slog.HandlerOptions{
-		Level: lvl,
-	}
-
-	var handler slog.Handler
-	switch format {
-	case "text":
-		handler = slog.NewTextHandler(os.Stderr, opts)
-	default:
-		handler = slog.NewJSONHandler(os.Stderr, opts)
-	}
-
-	return slog.New(handler)
 }
 
 func registerAllTools(s *kai.Server, cm *cluster.Manager) {
