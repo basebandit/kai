@@ -5,7 +5,8 @@ ARG TARGETPLATFORM
 
 EXPOSE 8080
 
-USER nonroot:nonroot
+# Numeric, so that Kubernetes can verify runAsNonRoot.
+USER 65532:65532
 
 COPY $TARGETPLATFORM/kai /kai
 

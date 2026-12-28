@@ -24,7 +24,8 @@ FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb3
 
 EXPOSE 8080
 
-USER nonroot:nonroot
+# Numeric, so that Kubernetes can verify runAsNonRoot.
+USER 65532:65532
 
 COPY --from=build /kai /kai
 
