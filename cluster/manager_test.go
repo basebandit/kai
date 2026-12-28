@@ -629,11 +629,13 @@ users:
 
 	contextInfo1 := &kai.ContextInfo{
 		Name:       testContext1,
+		SourceName: testContext1,
 		ConfigPath: kubeconfigPath,
 		IsActive:   true,
 	}
 	contextInfo2 := &kai.ContextInfo{
 		Name:       testContext2,
+		SourceName: testContext2,
 		ConfigPath: kubeconfigPath,
 		IsActive:   false,
 	}
@@ -696,10 +698,8 @@ users:
 	err := os.WriteFile(kubeconfigPath, []byte(kubeconfigContent), 0600)
 	require.NoError(t, err)
 
-	cm := New()
-
 	t.Run("UpdateToExistingContext", func(t *testing.T) {
-		err := cm.updateKubeconfigCurrentContext(testContext2, kubeconfigPath)
+		err := updateKubeconfigCurrentContext(testContext2, kubeconfigPath)
 		assert.NoError(t, err)
 
 		// #nosec G304
@@ -712,27 +712,18 @@ users:
 	})
 
 	t.Run("UpdateToNonexistentContext", func(t *testing.T) {
-		err := cm.updateKubeconfigCurrentContext("nonexistent", kubeconfigPath)
+		err := updateKubeconfigCurrentContext("nonexistent", kubeconfigPath)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "context nonexistent not found in kubeconfig")
 	})
 
-	t.Run("UpdateWithPrefixedContextName", func(t *testing.T) {
-		// Test when our internal context name has a prefix
-		err := cm.updateKubeconfigCurrentContext("prefix-context1", kubeconfigPath)
-		assert.NoError(t, err)
-
-		// #nosec G304
-		updatedBytes, err := os.ReadFile(kubeconfigPath)
-		assert.NoError(t, err)
-
-		config, err := clientcmd.Load(updatedBytes)
-		assert.NoError(t, err)
-		assert.Equal(t, testContext1, config.CurrentContext)
+	t.Run("PrefixedNameIsRejected", func(t *testing.T) {
+		err := updateKubeconfigCurrentContext("prefix-context1", kubeconfigPath)
+		assert.ErrorContains(t, err, "not found in kubeconfig")
 	})
 
 	t.Run("UpdateNonexistentFile", func(t *testing.T) {
-		err := cm.updateKubeconfigCurrentContext(testContext1, "/nonexistent/path")
+		err := updateKubeconfigCurrentContext(testContext1, "/nonexistent/path")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "error reading kubeconfig file")
 	})
