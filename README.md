@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./kai.jpg" alt="Kai logo" width="280">
+  <img src="./docs/logo.png" alt="Kai logo" width="130">
 </p>
 
 <h1 align="center">Kai</h1>
@@ -11,6 +11,14 @@
   <a href="https://github.com/basebandit/kai/actions/workflows/go.yml"><img src="https://github.com/basebandit/kai/actions/workflows/go.yml/badge.svg?branch=main" alt="Build status"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=basebandit_kai"><img src="https://sonarcloud.io/api/project_badges/measure?project=basebandit_kai&metric=alert_status" alt="Quality gate"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/github/license/basebandit/kai" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#limit-what-kai-can-do">Limits</a> ·
+  <a href="#serve-it-over-http">HTTP</a> ·
+  <a href="#run-it-in-a-cluster">In a cluster</a> ·
+  <a href="./CONTRIBUTING.md">Contributing</a>
 </p>
 
 Kai is a [Model Context Protocol](https://modelcontextprotocol.io) server for
@@ -119,8 +127,7 @@ kai -disable-tools=drain_node,delete_namespace   # drop specific tools
 ```
 
 `-read-only` and `-namespaces` apply to every Kubernetes request, including raw
-YAML and custom resources. With `-namespaces`, cluster-scoped resources are
-refused. Use these flags together with RBAC, not instead of it.
+YAML and custom resources. A namespace limit also refuses cluster-scoped resources. Use these flags together with RBAC, not instead of it.
 
 `kai -help` lists every flag.
 
