@@ -29,7 +29,7 @@ func integrationManager(t *testing.T) (*Manager, string) {
 	}
 
 	cm := New()
-	require.NoError(t, cm.LoadKubeConfig("it", path))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "it", path))
 	client, err := cm.GetCurrentClient()
 	require.NoError(t, err)
 

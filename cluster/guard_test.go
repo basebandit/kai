@@ -66,7 +66,7 @@ func TestGuardAppliesToEveryClient(t *testing.T) {
 	path := writeTwoContextKubeconfig(t, prod.URL, prod.URL)
 
 	cm := New(WithNamespaces("team-a"), WithReadOnly(true))
-	require.NoError(t, cm.LoadKubeConfig("local", path))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", path))
 	assert.Equal(t, "team-a", cm.GetCurrentNamespace())
 	hits.Store(0)
 

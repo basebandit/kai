@@ -8,7 +8,6 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
-	"time"
 
 	"github.com/basebandit/kai"
 	"github.com/basebandit/kai/cluster"
@@ -38,19 +37,29 @@ func run(o options) error {
 
 	slog.SetDefault(initLogger(o.logFormat, o.logLevel))
 
-	cm, err := connect(o)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop) // a second signal ends kai at once
+
+	cm, err := connect(ctx, o)
 	if err != nil {
 		return err
 	}
+	defer cm.StopAllPortForwards()
+
 	s, err := newServer(o, cm)
 	if err != nil {
 		return err
 	}
-	return serveUntilSignal(o, s, cm)
+	if err := serve(ctx, o, s); err != nil {
+		return err
+	}
+	slog.Info("server stopped")
+	return nil
 }
 
 // connect loads the kubeconfig, or the pod's own credentials with -in-cluster.
-func connect(o options) (*cluster.Manager, error) {
+func connect(ctx context.Context, o options) (*cluster.Manager, error) {
 	cm := cluster.New(
 		cluster.WithRequestTimeout(o.requestTimeout),
 		cluster.WithUserAgent("kai/"+version),
@@ -60,14 +69,14 @@ func connect(o options) (*cluster.Manager, error) {
 	)
 
 	if o.inCluster {
-		if err := cm.LoadInClusterConfig(o.contextName); err != nil {
+		if err := cm.LoadInClusterConfig(ctx, o.contextName); err != nil {
 			return nil, err
 		}
 		slog.Info("in-cluster config loaded", slog.String("context", o.contextName))
 		return cm, nil
 	}
 
-	if err := cm.LoadKubeConfig(o.contextName, o.kubeconfig); err != nil {
+	if err := cm.LoadKubeConfig(ctx, o.contextName, o.kubeconfig); err != nil {
 		return nil, fmt.Errorf("failed to load kubeconfig %q: %w", o.kubeconfig, err)
 	}
 	slog.Info("kubeconfig loaded",
@@ -109,50 +118,23 @@ func newServer(o options, cm *cluster.Manager) (*kai.Server, error) {
 	return s, nil
 }
 
-// serveUntilSignal returns when the transport ends or the process is told to stop.
-func serveUntilSignal(o options, s *kai.Server, cm *cluster.Manager) error {
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-
-	served := make(chan error, 1)
-	go func() { served <- serve(o, s) }()
-
-	select {
-	case err := <-served:
-		if err == nil {
-			slog.Info("server stopped")
-		}
-		return err
-	case sig := <-stop:
-		slog.Info("shutdown initiated", slog.String("signal", sig.String()))
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := s.Shutdown(ctx); err != nil {
-		slog.Error("shutdown error", slog.String("error", err.Error()))
-	}
-	cm.StopAllPortForwards()
-	slog.Info("server stopped")
-	return nil
-}
-
-func serve(o options, s *kai.Server) error {
+// serve runs the chosen transport until it ends or ctx does.
+func serve(ctx context.Context, o options, s *kai.Server) error {
 	const starting = "starting server"
 
 	switch o.transport {
 	case "stdio", "":
 		slog.Info(starting, slog.String("transport", "stdio"))
-		return s.Serve()
+		return s.Serve(ctx)
 	case "streamable-http", "http":
 		slog.Info(starting, slog.String("transport", "streamable-http"), slog.String("address", o.sseAddr))
-		return s.ServeStreamableHTTP(o.sseAddr)
+		return s.ServeStreamableHTTP(ctx, o.sseAddr)
 	case "sse":
 		slog.Warn("transport \"sse\" is deprecated; use \"sse-legacy\" or migrate to \"streamable-http\"")
 		fallthrough
 	case "sse-legacy":
 		slog.Info(starting, slog.String("transport", "sse-legacy"), slog.String("address", o.sseAddr))
-		return s.ServeSSE(o.sseAddr)
+		return s.ServeSSE(ctx, o.sseAddr)
 	default:
 		return fmt.Errorf("unknown transport %q (valid: stdio, streamable-http, sse-legacy)", o.transport)
 	}

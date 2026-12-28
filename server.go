@@ -5,9 +5,11 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -37,12 +39,17 @@ type Server struct {
 	readiness readinessCache
 }
 
+// defaultDrainTimeout is how long running requests get at shutdown. Kubernetes
+// kills a pod 30 seconds after asking it to stop.
+const defaultDrainTimeout = 25 * time.Second
+
 // ServerOption configures the server
 type ServerOption func(*serverConfig)
 
 type serverConfig struct {
 	version        string
 	requestTimeout time.Duration
+	drainTimeout   time.Duration
 	tlsCertFile    string
 	tlsKeyFile     string
 	metricsEnabled bool
@@ -106,6 +113,7 @@ func NewServer(opts ...ServerOption) *Server {
 	cfg := &serverConfig{
 		version:        "0.0.1",
 		requestTimeout: 30 * time.Second,
+		drainTimeout:   defaultDrainTimeout,
 		metricsEnabled: true,
 	}
 
@@ -199,16 +207,26 @@ func (s *Server) SetReady(ready bool) {
 	s.ready.Store(ready)
 }
 
-// Serve starts the server using stdio transport (for Claude Desktop, etc.)
-func (s *Server) Serve() error {
+// Serve speaks MCP over stdin and stdout, for clients that start kai themselves.
+// It returns when the input ends or ctx does, once running calls have stopped.
+func (s *Server) Serve(ctx context.Context) error {
+	return s.serveStdio(ctx, os.Stdin, os.Stdout)
+}
+
+func (s *Server) serveStdio(ctx context.Context, in io.Reader, out io.Writer) error {
 	s.SetReady(true)
-	return server.ServeStdio(s.mcpServer)
+	err := server.NewStdioServer(s.mcpServer).Listen(ctx, in, out)
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
 }
 
 // ServeStreamableHTTP starts the server using the Streamable HTTP transport
 // (MCP spec 2025-03-26). The MCP endpoint is exposed at /mcp; health, ready,
-// and metrics endpoints are served from the same listener.
-func (s *Server) ServeStreamableHTTP(addr string) error {
+// and metrics endpoints are served from the same listener. When ctx ends, running
+// requests get time to finish.
+func (s *Server) ServeStreamableHTTP(ctx context.Context, addr string) error {
 	streamSrv := server.NewStreamableHTTPServer(s.mcpServer,
 		server.WithStreamableHTTPCORS(server.WithCORSAllowedOrigins(s.cfg.allowedOrigins...)),
 		// checkOrigin stops DNS rebinding; the library's Host check would also
@@ -232,13 +250,13 @@ func (s *Server) ServeStreamableHTTP(addr string) error {
 		slog.String("ready", base+"/readyz"),
 	)
 
-	return s.runHTTP(addr, mux)
+	return s.runHTTP(ctx, addr, mux)
 }
 
 // ServeSSE starts the server using the legacy HTTP+SSE transport (MCP spec
 // 2024-11-05). Kept for compatibility with older clients; new deployments
 // should use ServeStreamableHTTP.
-func (s *Server) ServeSSE(addr string) error {
+func (s *Server) ServeSSE(ctx context.Context, addr string) error {
 	sseServer := server.NewSSEServer(s.mcpServer,
 		server.WithSSECORS(server.WithCORSAllowedOrigins(s.cfg.allowedOrigins...)),
 		server.WithSSEDisableLocalhostProtection(true), // as in ServeStreamableHTTP
@@ -261,7 +279,7 @@ func (s *Server) ServeSSE(addr string) error {
 		slog.String("ready", base+"/readyz"),
 	)
 
-	return s.runHTTP(addr, mux)
+	return s.runHTTP(ctx, addr, mux)
 }
 
 // baseURL returns the URL clients use to reach a listener on addr.
@@ -283,13 +301,13 @@ func (s *Server) registerOpsEndpoints(mux *http.ServeMux) {
 	}
 }
 
-// runHTTP listens on addr and serves handler until Shutdown is called.
+// runHTTP listens on addr and serves handler until ctx ends or Shutdown is called.
 //
 // WriteTimeout is zero because both Streamable HTTP (chunked SSE responses) and
 // the legacy SSE transport keep connections open indefinitely. ReadHeaderTimeout
 // bounds slow clients without putting a deadline on those streams.
-func (s *Server) runHTTP(addr string, handler http.Handler) error {
-	streams, stopStreams := context.WithCancel(context.Background())
+func (s *Server) runHTTP(ctx context.Context, addr string, handler http.Handler) error {
+	streams, stopStreams := context.WithCancel(ctx)
 	defer stopStreams()
 
 	httpServer := &http.Server{
@@ -328,16 +346,33 @@ func (s *Server) runHTTP(addr string, handler http.Handler) error {
 	s.mu.Unlock()
 	s.SetReady(true)
 
-	if useTLS {
-		slog.Info("TLS enabled", slog.String("cert", s.cfg.tlsCertFile))
-		err = httpServer.ServeTLS(listener, "", "")
-	} else {
-		err = httpServer.Serve(listener)
+	served := make(chan error, 1)
+	go func() {
+		if useTLS {
+			slog.Info("TLS enabled", slog.String("cert", s.cfg.tlsCertFile))
+			served <- httpServer.ServeTLS(listener, "", "")
+			return
+		}
+		served <- httpServer.Serve(listener)
+	}()
+
+	select {
+	case err := <-served:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
 	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
+
+	// ctx has ended, so the time to finish needs a context of its own.
+	drainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.cfg.drainTimeout)
+	defer cancel()
+	if err := s.Shutdown(drainCtx); err != nil {
+		_ = httpServer.Close() // cancels the requests that are still running
+		return fmt.Errorf("requests cut off at shutdown: %w", err)
 	}
-	return err
+	return nil
 }
 
 // Shutdown gracefully shuts down the server

@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/discovery"
 )
 
 var crdGVR = schema.GroupVersionResource{
@@ -246,7 +247,8 @@ func (c *CustomResource) ListAPIResources(ctx context.Context, cm kai.ClusterMan
 		return "", fmt.Errorf("error getting client: %w", err)
 	}
 
-	lists, err := client.Discovery().ServerPreferredResources()
+	resources := discovery.ToServerResourcesInterfaceWithContext(client.Discovery())
+	lists, err := resources.ServerPreferredResourcesWithContext(ctx)
 	if err != nil && len(lists) == 0 {
 		return "", fmt.Errorf("failed to discover API resources: %w", err)
 	}

@@ -16,10 +16,10 @@ import (
 func TestProxiedHostIsServedAndRebindingIsNot(t *testing.T) {
 	for name, tc := range map[string]struct {
 		method, path string
-		serve        func(*Server) func(string) error
+		serve        func(*Server) func(context.Context, string) error
 	}{
-		"streamable": {http.MethodPost, "/mcp", func(s *Server) func(string) error { return s.ServeStreamableHTTP }},
-		"sse":        {http.MethodGet, "/sse", func(s *Server) func(string) error { return s.ServeSSE }},
+		"streamable": {http.MethodPost, "/mcp", func(s *Server) func(context.Context, string) error { return s.ServeStreamableHTTP }},
+		"sse":        {http.MethodGet, "/sse", func(s *Server) func(context.Context, string) error { return s.ServeSSE }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := NewServer()
