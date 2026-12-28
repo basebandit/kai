@@ -88,7 +88,11 @@ jobs:
     name: Sonarcloud Scan
     runs-on: ubuntu-latest
     needs: test 
-    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    # Forks and Dependabot cannot read SONAR_TOKEN. A skipped job passes the
+    # required check, and the scan of main covers those changes after the merge.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,8 +116,14 @@ jobs:
             exit 1
           fi
 
+      # Without a version, Sonar never starts a new period of "new code".
+      - name: Find the latest release
+        run: echo "VERSION=$(git describe --tags --abbrev=0)" >> "$GITHUB_ENV"
+
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        with:
+          args: -Dsonar.projectVersion=${{ env.VERSION }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
