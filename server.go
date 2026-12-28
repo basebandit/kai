@@ -189,11 +189,12 @@ func (s *Server) ServeStreamableHTTP(addr string) error {
 		streamSrv.ServeHTTP(w, r)
 	}))
 
+	base := s.baseURL(addr)
 	slog.Info("streamable-http server endpoints",
-		slog.String("mcp", fmt.Sprintf("http://%s/mcp", addr)),
-		slog.String("health", fmt.Sprintf("http://%s/healthz", addr)),
-		slog.String("ready", fmt.Sprintf("http://%s/readyz", addr)),
-		slog.String("metrics", fmt.Sprintf("http://%s/metrics", addr)),
+		slog.String("mcp", base+"/mcp"),
+		slog.String("health", base+"/healthz"),
+		slog.String("ready", base+"/readyz"),
+		slog.String("metrics", base+"/metrics"),
 	)
 
 	return s.runHTTP(addr, mux)
@@ -215,14 +216,24 @@ func (s *Server) ServeSSE(addr string) error {
 	}))
 	mux.Handle("/message", sseServer)
 
+	base := s.baseURL(addr)
 	slog.Info("sse-legacy server endpoints",
-		slog.String("sse", fmt.Sprintf("http://%s/sse", addr)),
-		slog.String("health", fmt.Sprintf("http://%s/healthz", addr)),
-		slog.String("ready", fmt.Sprintf("http://%s/readyz", addr)),
-		slog.String("metrics", fmt.Sprintf("http://%s/metrics", addr)),
+		slog.String("sse", base+"/sse"),
+		slog.String("health", base+"/healthz"),
+		slog.String("ready", base+"/readyz"),
+		slog.String("metrics", base+"/metrics"),
 	)
 
 	return s.runHTTP(addr, mux)
+}
+
+// baseURL returns the URL clients use to reach a listener on addr.
+func (s *Server) baseURL(addr string) string {
+	scheme := "http"
+	if s.cfg.tlsCertFile != "" {
+		scheme = "https"
+	}
+	return scheme + "://" + addr
 }
 
 // registerOpsEndpoints wires the health, readiness, and metrics endpoints
