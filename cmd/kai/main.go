@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -24,7 +25,19 @@ var (
 	date    = "unknown"
 )
 
+// buildVersion returns the version set by the release build, or else the one
+// that "go install" records in the binary.
+func buildVersion(linked string, info *debug.BuildInfo) string {
+	if linked != "dev" || info == nil || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return linked
+	}
+	return strings.TrimPrefix(info.Main.Version, "v")
+}
+
 func main() {
+	info, _ := debug.ReadBuildInfo()
+	version = buildVersion(version, info)
+
 	// CLI flags
 	var (
 		kubeconfig     string

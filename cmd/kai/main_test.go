@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime/debug"
 	"testing"
 
 	"github.com/basebandit/kai"
@@ -48,4 +49,14 @@ func TestToolFilters(t *testing.T) {
 func TestSplitList(t *testing.T) {
 	assert.Nil(t, splitList(""))
 	assert.Equal(t, []string{"a", "b"}, splitList(" a, ,b,"))
+}
+
+func TestBuildVersion(t *testing.T) {
+	module := func(version string) *debug.BuildInfo {
+		return &debug.BuildInfo{Main: debug.Module{Version: version}}
+	}
+	assert.Equal(t, "1.2.3", buildVersion("1.2.3", module("v9.9.9")), "a release build sets the version")
+	assert.Equal(t, "1.2.3", buildVersion("dev", module("v1.2.3")), "go install records it in the binary")
+	assert.Equal(t, "dev", buildVersion("dev", module("(devel)")))
+	assert.Equal(t, "dev", buildVersion("dev", nil))
 }
