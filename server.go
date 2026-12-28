@@ -23,6 +23,9 @@ type Server struct {
 	metrics   *metrics
 	ready     atomic.Bool
 
+	// knownTools lists every tool offered to AddTool, registered or filtered out.
+	knownTools []string
+
 	// mu guards the HTTP servers, which the serving goroutine sets and Shutdown
 	// reads.
 	mu            sync.Mutex
@@ -42,6 +45,9 @@ type serverConfig struct {
 	metricsAddr    string
 	authToken      string
 	allowedOrigins []string
+	readOnly       bool
+	enabledTools   []string
+	disabledTools  []string
 }
 
 // WithVersion sets the server version
@@ -110,8 +116,15 @@ func NewServer(opts ...ServerOption) *Server {
 	return s
 }
 
-// AddTool adds a tool to the MCP server
+// AddTool adds a tool to the MCP server, unless the configured tool filters
+// exclude it.
 func (s *Server) AddTool(tool mcp.Tool, handler server.ToolHandlerFunc) {
+	s.knownTools = append(s.knownTools, tool.Name)
+	if !s.cfg.allowsTool(tool) {
+		slog.Debug("tool not registered", slog.String("tool", tool.Name))
+		return
+	}
+
 	originalHandler := handler
 	handler = func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		toolName := request.Params.Name

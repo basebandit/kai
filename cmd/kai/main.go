@@ -42,6 +42,10 @@ func main() {
 		metricsAddr    string
 		authToken      string
 		allowedOrigins string
+		readOnly       bool
+		enableTools    string
+		disableTools   string
+		namespaces     string
 		showVersion    bool
 	)
 
@@ -61,6 +65,10 @@ func main() {
 	flag.StringVar(&metricsAddr, "metrics-addr", "", "Serve /metrics on this separate address instead of the MCP listener")
 	flag.StringVar(&authToken, "auth-token", "", "Bearer token required on the HTTP MCP endpoints. Prefer the KAI_AUTH_TOKEN environment variable: flags are visible in the process list")
 	flag.StringVar(&allowedOrigins, "allowed-origins", "", "Comma-separated browser origins allowed to call the HTTP MCP endpoints")
+	flag.BoolVar(&readOnly, "read-only", false, "Register only read-only tools and refuse any Kubernetes request that could change the cluster")
+	flag.StringVar(&enableTools, "enable-tools", "", "Comma-separated tools to register (default all)")
+	flag.StringVar(&disableTools, "disable-tools", "", "Comma-separated tools to leave out; wins over --enable-tools")
+	flag.StringVar(&namespaces, "namespaces", "", "Comma-separated namespaces Kai may access; cluster-scoped resources and all-namespace queries are refused")
 	flag.BoolVar(&showVersion, "version", false, "Show version information")
 	flag.Parse()
 
@@ -78,7 +86,11 @@ func main() {
 	}
 
 	// Initialize cluster manager
-	cm := cluster.New(cluster.WithRequestTimeout(requestTimeout))
+	cm := cluster.New(
+		cluster.WithRequestTimeout(requestTimeout),
+		cluster.WithReadOnly(readOnly),
+		cluster.WithNamespaces(splitList(namespaces)...),
+	)
 
 	if inCluster {
 		if err := cm.LoadInClusterConfig(contextName); err != nil {
@@ -116,6 +128,9 @@ func main() {
 		kai.WithMetricsAddr(metricsAddr),
 		kai.WithAuthToken(authToken),
 		kai.WithAllowedOrigins(splitList(allowedOrigins)...),
+		kai.WithReadOnly(readOnly),
+		kai.WithEnabledTools(splitList(enableTools)...),
+		kai.WithDisabledTools(splitList(disableTools)...),
 	}
 
 	if tlsCert != "" || tlsKey != "" {
@@ -125,6 +140,10 @@ func main() {
 	s := kai.NewServer(serverOpts...)
 
 	registerAllTools(s, cm)
+	if err := s.CheckToolFilters(); err != nil {
+		logger.Error("invalid tool filter", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
 
 	// Handle graceful shutdown
 	sigChan := make(chan os.Signal, 1)
