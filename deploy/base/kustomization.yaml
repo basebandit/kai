@@ -7,6 +7,3 @@ resources:
   - deployment.yaml
   - service.yaml
   - networkpolicy.yaml
-images:
-  - name: ghcr.io/basebandit/kai
-    newTag: v1.3.0
