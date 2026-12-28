@@ -753,3 +753,15 @@ func testUpdateSecret(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatSecretMasksLastAppliedConfiguration(t *testing.T) {
+	out := formatSecret(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{
+		Name: secretName,
+		Annotations: map[string]string{
+			corev1.LastAppliedConfigAnnotation: `{"data":{"password":"aHVudGVyMg=="}}`,
+			"team":                             "platform",
+		},
+	}})
+	assert.NotContains(t, out, "aHVudGVyMg==")
+	assert.Contains(t, out, "platform")
+}

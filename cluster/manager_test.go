@@ -629,11 +629,13 @@ users:
 
 	contextInfo1 := &kai.ContextInfo{
 		Name:       testContext1,
+		SourceName: testContext1,
 		ConfigPath: kubeconfigPath,
 		IsActive:   true,
 	}
 	contextInfo2 := &kai.ContextInfo{
 		Name:       testContext2,
+		SourceName: testContext2,
 		ConfigPath: kubeconfigPath,
 		IsActive:   false,
 	}
@@ -696,10 +698,8 @@ users:
 	err := os.WriteFile(kubeconfigPath, []byte(kubeconfigContent), 0600)
 	require.NoError(t, err)
 
-	cm := New()
-
 	t.Run("UpdateToExistingContext", func(t *testing.T) {
-		err := cm.updateKubeconfigCurrentContext(testContext2, kubeconfigPath)
+		err := updateKubeconfigCurrentContext(testContext2, kubeconfigPath)
 		assert.NoError(t, err)
 
 		// #nosec G304
@@ -712,27 +712,18 @@ users:
 	})
 
 	t.Run("UpdateToNonexistentContext", func(t *testing.T) {
-		err := cm.updateKubeconfigCurrentContext("nonexistent", kubeconfigPath)
+		err := updateKubeconfigCurrentContext("nonexistent", kubeconfigPath)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "context nonexistent not found in kubeconfig")
 	})
 
-	t.Run("UpdateWithPrefixedContextName", func(t *testing.T) {
-		// Test when our internal context name has a prefix
-		err := cm.updateKubeconfigCurrentContext("prefix-context1", kubeconfigPath)
-		assert.NoError(t, err)
-
-		// #nosec G304
-		updatedBytes, err := os.ReadFile(kubeconfigPath)
-		assert.NoError(t, err)
-
-		config, err := clientcmd.Load(updatedBytes)
-		assert.NoError(t, err)
-		assert.Equal(t, testContext1, config.CurrentContext)
+	t.Run("PrefixedNameIsRejected", func(t *testing.T) {
+		err := updateKubeconfigCurrentContext("prefix-context1", kubeconfigPath)
+		assert.ErrorContains(t, err, "not found in kubeconfig")
 	})
 
 	t.Run("UpdateNonexistentFile", func(t *testing.T) {
-		err := cm.updateKubeconfigCurrentContext(testContext1, "/nonexistent/path")
+		err := updateKubeconfigCurrentContext(testContext1, "/nonexistent/path")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "error reading kubeconfig file")
 	})
@@ -747,18 +738,13 @@ func TestPortForwardOperations(t *testing.T) {
 func testListPortForwards(t *testing.T) {
 	cm := New()
 
-	// Clear any existing sessions
-	pfMutex.Lock()
-	portForwardSessions = make(map[string]*PortForwardSession)
-	pfMutex.Unlock()
-
 	// Test empty list
 	sessions := cm.ListPortForwards()
 	assert.Empty(t, sessions)
 
 	// Add some sessions
-	pfMutex.Lock()
-	portForwardSessions["pf-test-1"] = &PortForwardSession{
+	cm.pfMu.Lock()
+	cm.pfSessions["pf-test-1"] = &PortForwardSession{
 		ID:         "pf-test-1",
 		Namespace:  "default",
 		Target:     "nginx",
@@ -768,7 +754,7 @@ func testListPortForwards(t *testing.T) {
 		PodName:    "nginx",
 		stopChan:   make(chan struct{}),
 	}
-	portForwardSessions["pf-test-2"] = &PortForwardSession{
+	cm.pfSessions["pf-test-2"] = &PortForwardSession{
 		ID:         "pf-test-2",
 		Namespace:  "web",
 		Target:     "my-service",
@@ -778,7 +764,7 @@ func testListPortForwards(t *testing.T) {
 		PodName:    "my-service-pod",
 		stopChan:   make(chan struct{}),
 	}
-	pfMutex.Unlock()
+	cm.pfMu.Unlock()
 
 	// Test list with sessions
 	sessions = cm.ListPortForwards()
@@ -805,20 +791,10 @@ func testListPortForwards(t *testing.T) {
 	}
 	assert.True(t, foundSession1, "Session pf-test-1 should be found")
 	assert.True(t, foundSession2, "Session pf-test-2 should be found")
-
-	// Cleanup
-	pfMutex.Lock()
-	portForwardSessions = make(map[string]*PortForwardSession)
-	pfMutex.Unlock()
 }
 
 func testStopPortForward(t *testing.T) {
 	cm := New()
-
-	// Clear any existing sessions
-	pfMutex.Lock()
-	portForwardSessions = make(map[string]*PortForwardSession)
-	pfMutex.Unlock()
 
 	// Test stopping non-existent session
 	err := cm.StopPortForward("nonexistent")
@@ -827,8 +803,8 @@ func testStopPortForward(t *testing.T) {
 
 	// Add a session
 	stopChan := make(chan struct{})
-	pfMutex.Lock()
-	portForwardSessions["pf-stop-test"] = &PortForwardSession{
+	cm.pfMu.Lock()
+	cm.pfSessions["pf-stop-test"] = &PortForwardSession{
 		ID:         "pf-stop-test",
 		Namespace:  "default",
 		Target:     "test-pod",
@@ -838,7 +814,7 @@ func testStopPortForward(t *testing.T) {
 		PodName:    "test-pod",
 		stopChan:   stopChan,
 	}
-	pfMutex.Unlock()
+	cm.pfMu.Unlock()
 
 	// Verify session exists
 	sessions := cm.ListPortForwards()
@@ -868,11 +844,6 @@ func testStopPortForward(t *testing.T) {
 
 func testStartPortForwardErrors(t *testing.T) {
 	cm := New()
-
-	// Clear any existing sessions
-	pfMutex.Lock()
-	portForwardSessions = make(map[string]*PortForwardSession)
-	pfMutex.Unlock()
 
 	t.Run("NoConfig", func(t *testing.T) {
 		// Manager without rest config should fail
@@ -929,9 +900,4 @@ func testStartPortForwardErrors(t *testing.T) {
 		// Should fail when trying to get the client or pod
 		assert.Contains(t, err.Error(), "not found")
 	})
-
-	// Cleanup
-	pfMutex.Lock()
-	portForwardSessions = make(map[string]*PortForwardSession)
-	pfMutex.Unlock()
 }
