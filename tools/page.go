@@ -8,8 +8,12 @@ import (
 // pagingParams declares the parameters read by pageFromRequest.
 func pagingParams() mcp.ToolOption {
 	return func(tool *mcp.Tool) {
-		mcp.WithNumber("limit", mcp.Description("Maximum number of results to return (default 100)"))(tool)
-		mcp.WithString("continue", mcp.Description("Token from a previous result, to get the next page. Keep the other arguments the same."))(tool)
+		mcp.WithNumber("limit",
+			mcp.Description("Maximum number of results (default 100)"),
+		)(tool)
+		mcp.WithString("continue",
+			mcp.Description("Token from the previous page. Keep the other arguments the same"),
+		)(tool)
 	}
 }
 

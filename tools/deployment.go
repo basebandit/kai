@@ -47,44 +47,40 @@ func RegisterDeploymentTools(s kai.ServerInterface, cm kai.ClusterManager) {
 // RegisterDeploymentToolsWithFactory registers all deployment-related tools with the server using the provided factory
 func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, factory DeploymentFactory) {
 	listDeploymentTool := mcp.NewTool("list_deployments",
-		mcp.WithDescription("List deployments in the current namespace or across all namespaces"),
+		mcp.WithDescription("List deployments"),
 		readOnlyAnnotation("List deployments"), pagingParams(),
-		mcp.WithBoolean("all_namespaces",
-			mcp.Description("Whether to list deployments across all namespaces"),
-		),
+		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Specific namespace to list deployments from (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("Label selector to filter deployments"),
+			mcp.Description("For example 'app=web,env=prod'"),
 		),
 	)
 
 	s.AddTool(listDeploymentTool, listDeploymentsHandler(cm, factory))
 
 	describeDeploymentTool := mcp.NewTool("describe_deployment",
-		mcp.WithDescription("Get detailed information about a specific deployment"),
+		mcp.WithDescription("Get details of a deployment"),
 		readOnlyAnnotation("Describe deployment"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
 	s.AddTool(describeDeploymentTool, describeDeploymentHandler(cm, factory))
 
 	createDeploymentTool := mcp.NewTool("create_deployment",
-		mcp.WithDescription("Create a new deployment in the current namespace"),
+		mcp.WithDescription("Create a deployment"),
 		creationAnnotation("Create deployment"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace for the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 		mcp.WithString("image",
 			mcp.Required(),
@@ -99,45 +95,41 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		mcp.WithString("container_port",
 			mcp.Description("Container port to expose (format: 'port' or 'port/protocol')"),
 		),
-		mcp.WithObject("env",
-			mcp.Description("Environment variables as key-value pairs"),
-		),
+		mcp.WithObject("env"),
 		mcp.WithArray("image_pull_secrets",
-			mcp.Description("Names of image pull secrets"),
+			mcp.WithStringItems(),
 		),
 		mcp.WithString("image_pull_policy",
-			mcp.Description("Image pull policy (Always, IfNotPresent, Never)"),
+			mcp.Description("Always, IfNotPresent or Never"),
 		),
 	)
 
 	s.AddTool(createDeploymentTool, createDeploymentHandler(cm, factory))
 
 	getDeploymentTool := mcp.NewTool("get_deployment",
-		mcp.WithDescription("Get basic information about a specific deployment"),
+		mcp.WithDescription("Get a short summary of a deployment"),
 		readOnlyAnnotation("Get deployment"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
 	s.AddTool(getDeploymentTool, getDeploymentHandler(cm, factory))
 
 	updateDeploymentTool := mcp.NewTool("update_deployment",
-		mcp.WithDescription("Update an existing deployment"),
+		mcp.WithDescription("Update a deployment. Only the given fields change"),
 		idempotentMutationAnnotation("Update deployment"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment to update"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 		mcp.WithString("image",
-			mcp.Description("New container image to use for the deployment"),
+			mcp.Description("New image for the first container"),
 		),
 		mcp.WithNumber("replicas",
 			mcp.Description("New number of replicas"),
@@ -149,13 +141,13 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Description("Container port to expose (format: 'port' or 'port/protocol')"),
 		),
 		mcp.WithObject("env",
-			mcp.Description("Environment variables to add or update as key-value pairs"),
+			mcp.Description("Variables to add or overwrite in the first container"),
 		),
 		mcp.WithArray("image_pull_secrets",
-			mcp.Description("Names of image pull secrets"),
+			mcp.WithStringItems(),
 		),
 		mcp.WithString("image_pull_policy",
-			mcp.Description("Image pull policy (Always, IfNotPresent, Never)"),
+			mcp.Description("Always, IfNotPresent or Never"),
 		),
 	)
 
@@ -166,10 +158,9 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		destructiveAnnotation("Delete deployment"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment to delete"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
@@ -180,14 +171,13 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		idempotentMutationAnnotation("Scale deployment"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment to scale"),
 		),
 		mcp.WithNumber("replicas",
 			mcp.Required(),
 			mcp.Description("Number of replicas to scale to"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
@@ -198,10 +188,9 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		readOnlyAnnotation("Get rollout status"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
@@ -212,10 +201,9 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		readOnlyAnnotation("Get rollout history"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
@@ -226,13 +214,12 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		destructiveAnnotation("Undo rollout"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithNumber("revision",
-			mcp.Description("Specific revision to roll back to (defaults to previous revision)"),
+			mcp.Description("Number from rollout_history_deployment (default: the previous revision)"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
@@ -243,10 +230,9 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		creationAnnotation("Restart rollout"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
@@ -257,10 +243,9 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		idempotentMutationAnnotation("Pause rollout"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
@@ -271,10 +256,9 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		idempotentMutationAnnotation("Resume rollout"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the deployment"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace of the deployment (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
 	)
 
