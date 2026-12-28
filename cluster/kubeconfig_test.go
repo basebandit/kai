@@ -11,7 +11,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-func writeKubeconfig(t *testing.T, name, server, current string) string {
+func writeContextFile(t *testing.T, name, server, current string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
 	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, `apiVersion: v1
@@ -32,8 +32,8 @@ users:
 
 func TestKubeconfigEnvMergesFiles(t *testing.T) {
 	srv, _ := newCountingAPIServer(t)
-	a := writeKubeconfig(t, "a", srv.URL, "a")
-	b := writeKubeconfig(t, "b", srv.URL, "")
+	a := writeContextFile(t, "a", srv.URL, "a")
+	b := writeContextFile(t, "b", srv.URL, "")
 	missing := filepath.Join(t.TempDir(), "missing")
 	t.Setenv(clientcmd.RecommendedConfigPathEnvVar,
 		a+string(filepath.ListSeparator)+missing+string(filepath.ListSeparator)+b)
