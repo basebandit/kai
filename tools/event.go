@@ -16,11 +16,9 @@ func RegisterEventTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("List Kubernetes events, optionally filtered by namespace, type or involved object"),
 		readOnlyAnnotation("List events"),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace to list events from (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
-		mcp.WithBoolean("all_namespaces",
-			mcp.Description("List events across all namespaces"),
-		),
+		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("type",
 			mcp.Description("Filter by event type: 'Warning' or 'Normal'"),
 		),
@@ -28,7 +26,7 @@ func RegisterEventTools(s kai.ServerInterface, cm kai.ClusterManager) {
 			mcp.Description("Filter to events about a specific object by name (e.g. a pod name)"),
 		),
 		mcp.WithNumber("limit",
-			mcp.Description("Maximum number of events to return"),
+			mcp.Description("Maximum number of events (default: all)"),
 		),
 	)
 	s.AddTool(listEventsTool, listEventsHandler(cm))

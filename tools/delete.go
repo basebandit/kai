@@ -17,9 +17,13 @@ func RegisterDeleteTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		"delete_yaml",
 		mcp.WithDescription("Delete one or more Kubernetes resources described by a YAML/JSON manifest (like `kubectl delete -f`). Supports multiple documents separated by `---` and any kind, including CRDs. Objects that are already gone are reported, not errored."),
 		destructiveAnnotation("Delete from manifest"),
-		mcp.WithString("manifest", mcp.Required(),
-			mcp.Description("Raw YAML/JSON manifest text identifying the resources to delete.")),
-		mcp.WithString("namespace", mcp.Description("Default namespace for namespaced objects that omit metadata.namespace. Ignored for cluster-scoped kinds.")),
+		mcp.WithString("manifest",
+			mcp.Required(),
+			mcp.Description("Raw YAML/JSON manifest text identifying the resources to delete."),
+		),
+		mcp.WithString("namespace",
+			mcp.Description("Default namespace for namespaced objects that omit metadata.namespace. Ignored for cluster-scoped kinds."),
+		),
 	), deleteYAMLHandler(cm))
 }
 

@@ -28,11 +28,9 @@ func RegisterHealthTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("Show CPU and memory usage per pod (requires metrics-server)"),
 		readOnlyAnnotation("Pod metrics"),
 		mcp.WithString("namespace",
-			mcp.Description("Namespace to report (defaults to current namespace)"),
+			mcp.Description("Defaults to the current namespace"),
 		),
-		mcp.WithBoolean("all_namespaces",
-			mcp.Description("Report pods across all namespaces"),
-		),
+		mcp.WithBoolean("all_namespaces"),
 	)
 	s.AddTool(podMetricsTool, podMetricsHandler(cm))
 }

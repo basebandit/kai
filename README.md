@@ -182,6 +182,7 @@ Your assistant decides which tools to use, so give Kai only the access it needs:
 | Look, but never change anything | `-read-only` |
 | Stay inside certain namespaces | `-namespaces=team-a,team-b` |
 | Turn off specific tools | `-disable-tools=drain_node,delete_namespace` |
+| Use fewer tokens | `-read-only`, or `-enable-tools=` with just the tools you need |
 
 Kai checks the first two on every request it sends to Kubernetes. They work alongside your cluster's own permissions (RBAC) and don't replace them.
 
