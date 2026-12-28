@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,6 +53,20 @@ func TestKubeconfigEnvMergesFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "b", saved.CurrentContext)
 	assert.Len(t, saved.Contexts, 1, "contexts must stay in their own files")
+}
+
+func TestKubeconfigDefaultsToHome(t *testing.T) {
+	t.Setenv(clientcmd.RecommendedConfigPathEnvVar, "")
+	home := clientcmd.RecommendedHomeFile
+	assert.True(t, strings.HasSuffix(filepath.ToSlash(home), ".kube/config"), home)
+
+	srv, _ := newCountingAPIServer(t)
+	clientcmd.RecommendedHomeFile = writeContextFile(t, "home", srv.URL, "home")
+	t.Cleanup(func() { clientcmd.RecommendedHomeFile = home })
+
+	cm := New()
+	require.NoError(t, cm.LoadKubeConfig("local", ""))
+	assert.Equal(t, "local-home", cm.GetCurrentContext())
 }
 
 func TestKubeconfigDefaultMissing(t *testing.T) {
