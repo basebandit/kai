@@ -20,13 +20,15 @@ We are committed to providing a welcoming and inclusive environment for everyone
 - Inappropriate sexual language or imagery
 - Any conduct that would be inappropriate in a professional setting
 
+## Scope
+
+This applies in issues, pull requests, reviews and discussions of this project, and wherever someone represents it.
+
 ## Enforcement
 
-If you experience or witness unacceptable behavior, please report it by:
-- Creating a private issue in this repository
-- Contacting the project maintainer directly
+Report unacceptable behavior through GitHub: open the menu (**…**) on the comment, issue or pull request and choose **Report content**. Do not open an issue about it, because issues are public.
 
-All reports will be handled confidentially and promptly.
+The report goes to GitHub, which can act even when it concerns a maintainer. Maintainers also remove comments and block accounts that break these rules.
 
 ## Consequences
 

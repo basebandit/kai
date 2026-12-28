@@ -60,7 +60,7 @@ go install github.com/basebandit/kai/cmd/kai@latest
 
 ### Container image
 
-A multi-arch image (linux/amd64, linux/arm64) is published on Docker Hub:
+A multi-arch image (linux/amd64, linux/arm64) is published on GHCR and Docker Hub:
 
 ```sh
 docker pull ghcr.io/basebandit/kai:v1.3.0

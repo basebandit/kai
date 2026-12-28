@@ -1,109 +1,47 @@
 # Contributing to Kai
 
-Thank you for your interest in contributing to Kai! We welcome contributions of all kinds, including bug fixes, new Kubernetes features, and documentation improvements.
+Bug fixes, new Kubernetes features and documentation are all welcome. By taking
+part you agree to the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
-## Quick Start
+## Before you start
 
-### Prerequisites
-- Go 1.23 or later
-- Git
+- **Bugs and ideas:** search the [open issues](https://github.com/basebandit/kai/issues) first, then use an issue form. Remove tokens, Secret values and private host names from logs.
+- **New tools, flags or changed behaviour:** agree on the approach in an issue before you write code. Small fixes can go straight to a pull request.
+- **Something to work on:** look for the `good first issue` and `help wanted` labels, and comment on the issue so nobody else starts on it.
 
-### Setup
-1. Fork the repository
-2. Clone your fork:
-   ```bash
-   git clone https://github.com/YOUR_USERNAME/kai.git
-   cd kai
-   ```
-3. Install dependencies:
-   ```bash
-   go mod tidy
-   ```
-4. Verify setup:
-   ```bash
-   go test -v ./...
-   ```
+## Set up
 
-## Contributing Process
+You need the Go version from `go.mod` and [golangci-lint](https://golangci-lint.run) v2.
 
-### 1. Create an Issue First
-**For new features or significant changes**, please create an issue to discuss:
-- What you want to build
-- How you plan to implement it
-- Why it's needed
-
-For small bug fixes, you can skip directly to step 2.
-
-### 2. Development Workflow
-1. Create a branch:
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-
-2. Make your changes following our [guidelines](#development-guidelines)
-
-3. Test your changes:
-   ```bash
-   # Run tests
-   go test -v ./...
-   
-   # Run linting (if available)
-   golangci-lint run
-   ```
-
-4. Commit with clear messages:
-   ```bash
-   git commit -m "Add support for ConfigMaps (#123)"
-   ```
-
-5. Push and create a Pull Request
-
-### 3. Pull Request Requirements
-- [ ] Tests pass locally
-- [ ] New functionality includes tests
-- [ ] Clear description of changes
-- [ ] References related issue(s)
-
-## Development Guidelines
-
-### Code Style
-- Follow standard Go conventions (`go fmt`)
-- Use meaningful names for variables and functions
-- Add comments for exported functions
-- Handle errors appropriately
-
-### Testing
-- Write unit tests for new functionality
-- Mock external dependencies (Kubernetes API)
-- Test both success and error cases
-- Keep tests deterministic
-
-### What We're Looking For
-- **Kubernetes Resources**: Support for new resource types (ConfigMaps, Secrets, Ingress, etc.)
-- **Bug Fixes**: Issues with existing functionality
-- **Documentation**: README updates, code comments, examples
-- **Code Quality**: Performance improvements, refactoring
-
-## Project Structure
-```
-kai/
-├── cluster/          # Kubernetes resource management
-├── tools/           # MCP tool implementations  
-├── cmd/kai/         # Main application
-├── testmocks/       # Test utilities
-└── *.go            # Core interfaces and types
+```sh
+git clone https://github.com/YOUR_USERNAME/kai.git
+cd kai
+go build ./... && go test ./...
 ```
 
-## Getting Help
+Unit tests use fake clients and need no cluster. To try a change by hand, run it
+against a disposable cluster such as [kind](https://kind.sigs.k8s.io):
 
-- **Questions**: Open an issue with the "question" label
-- **Bugs**: Check existing issues first, then create a new one
-- **Features**: Create an issue to discuss before implementing
+```sh
+go run ./cmd/kai -transport=streamable-http -sse-addr=127.0.0.1:8080 -read-only
+npx @modelcontextprotocol/inspector   # connect to http://127.0.0.1:8080/mcp
+```
 
-## Code of Conduct
+Kai acts with the permissions of your kubeconfig. Leave out `-read-only` only
+when you mean to change that cluster.
 
-Be respectful and constructive. We want Kai to be welcoming to contributors of all experience levels.
+## Make the change
 
----
+[AGENTS.md](./AGENTS.md) holds the conventions for code, tests, dependencies, Git
+and pull requests, along with the checks to run before you commit. They apply to
+people and coding agents alike. To add a tool, follow the steps in
+[kai-go](./.claude/skills/kai-go/SKILL.md).
 
-**Ready to contribute?** Start by browsing our [open issues](https://github.com/basebandit/kai/issues) or creating a new one!
+## Open a pull request
+
+- Fill in the template. Reviewers look for proof that the change works, and for what could break.
+- CI has to pass, including SonarCloud's quality gate: at least 80% of new code covered by tests.
+- Link the issue it resolves.
+
+Using AI tools is fine. You answer for the result: read it, test it and be able
+to explain it in review.
