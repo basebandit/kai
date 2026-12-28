@@ -3,6 +3,7 @@ package kai
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -70,5 +71,29 @@ func endStreamsWith(ctx context.Context, next http.Handler) http.Handler {
 			r = r.WithContext(reqCtx)
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// unusedConnGrace is how long a connection may take to send its first request
+// once shutdown starts. net/http allows five seconds.
+const unusedConnGrace = time.Second
+
+// dropUnusedConns makes srv close the connections that have carried no request
+// soon after shutdown starts, so that spare ones do not hold it up.
+func dropUnusedConns(srv *http.Server) {
+	var unused sync.Map
+	srv.ConnState = func(c net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			unused.Store(c, nil)
+		} else {
+			unused.Delete(c)
+		}
+	}
+	srv.RegisterOnShutdown(func() {
+		time.Sleep(unusedConnGrace)
+		unused.Range(func(c, _ any) bool {
+			_ = c.(net.Conn).Close()
+			return true
+		})
 	})
 }
