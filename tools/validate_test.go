@@ -102,3 +102,8 @@ func TestValidateRestartPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateContainerPortOutOfRangeMessage(t *testing.T) {
+	err := validateContainerPort("70000")
+	assert.EqualError(t, err, `invalid port "70000". Port must be a number between 1 and 65535`)
+}
