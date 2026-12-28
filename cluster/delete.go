@@ -26,6 +26,7 @@ type Delete struct {
 }
 
 // Run deletes every document in the manifest and returns a per-object summary.
+// Failures are reported as in Apply.Run.
 func (d *Delete) Run(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	if strings.TrimSpace(d.Manifest) == "" {
 		return "", errors.New("manifest is required")
@@ -39,71 +40,28 @@ func (d *Delete) Run(ctx context.Context, cm kai.ClusterManager) (string, error)
 		return "", errors.New("no kubernetes objects found in manifest")
 	}
 
-	client, err := cm.GetCurrentClient()
-	if err != nil {
-		return "", fmt.Errorf("error getting client: %w", err)
-	}
-	dyn, err := cm.GetCurrentDynamicClient()
-	if err != nil {
-		return "", fmt.Errorf("error getting dynamic client: %w", err)
-	}
-
-	mapper, err := newRESTMapper(client.Discovery())
-	if err != nil {
-		return "", fmt.Errorf("failed to build REST mapper: %w", err)
-	}
-
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "Deleted %d object(s):\n", len(objs))
-	for _, obj := range objs {
-		line, err := deleteObject(ctx, dyn, mapper, obj, d.Namespace, cm)
-		if err != nil {
-			return "", err
-		}
-		fmt.Fprintf(&sb, "• %s\n", line)
-	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return forEachObject(cm, "Deleted", objs, func(dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured) (string, error) {
+		return d.deleteObject(ctx, dyn, mapper, obj, cm)
+	})
 }
 
-// deleteObject resolves an object's GVK to a resource via the mapper and deletes
-// it, honoring namespace scope. A missing object is reported, not treated as an
-// error, so deleting an already-gone manifest is idempotent.
-func deleteObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured, nsOverride string, cm kai.ClusterManager) (string, error) {
-	gvk := obj.GroupVersionKind()
-	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+// deleteObject deletes one object. A missing object is reported, not treated as
+// an error, so deleting an already-gone manifest is idempotent.
+func (d *Delete) deleteObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured, cm kai.ClusterManager) (string, error) {
+	ri, label, err := resourceFor(dyn, mapper, obj, d.Namespace, cm)
 	if err != nil {
-		return "", fmt.Errorf("unable to resolve %s/%s: %w", gvk.GroupVersion().String(), gvk.Kind, err)
+		return "", err
 	}
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	var (
-		ri     dynamic.ResourceInterface
-		prefix string
-	)
-	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
-		ns := obj.GetNamespace()
-		if ns == "" {
-			if nsOverride != "" {
-				ns = nsOverride
-			} else {
-				ns = cm.GetCurrentNamespace()
-			}
-		}
-		ri = dyn.Resource(mapping.Resource).Namespace(ns)
-		prefix = ns + "/"
-	} else {
-		ri = dyn.Resource(mapping.Resource)
-	}
-
-	name := obj.GetName()
-	err = ri.Delete(timeoutCtx, name, metav1.DeleteOptions{})
+	err = ri.Delete(timeoutCtx, obj.GetName(), metav1.DeleteOptions{})
 	if apierrors.IsNotFound(err) {
-		return fmt.Sprintf("%s %s%s not found (already deleted)", gvk.Kind, prefix, name), nil
+		return label + " not found (already deleted)", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("failed to delete %s %q: %w", gvk.Kind, name, err)
+		return "", fmt.Errorf("failed to delete %s: %w", label, err)
 	}
-	return fmt.Sprintf("%s %s%s deleted", gvk.Kind, prefix, name), nil
+	return label + " deleted", nil
 }

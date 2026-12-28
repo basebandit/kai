@@ -16,9 +16,12 @@ import (
 	"time"
 
 	"github.com/basebandit/kai"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
@@ -32,6 +35,7 @@ type Manager struct {
 	restConfigs      map[string]*rest.Config
 	clients          map[string]kubernetes.Interface
 	dynamicClients   map[string]dynamic.Interface
+	restMappers      map[string]meta.RESTMapper
 	contexts         map[string]*kai.ContextInfo
 	currentContext   string
 	currentNamespace string
@@ -67,6 +71,7 @@ func New(opts ...Option) *Manager {
 		restConfigs:      make(map[string]*rest.Config),
 		clients:          make(map[string]kubernetes.Interface),
 		dynamicClients:   make(map[string]dynamic.Interface),
+		restMappers:      make(map[string]meta.RESTMapper),
 		contexts:         make(map[string]*kai.ContextInfo),
 		currentNamespace: "default",
 		requestTimeout:   30 * time.Second,
@@ -132,6 +137,7 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 	cm.restConfigs[name] = config
 	cm.clients[name] = clients.typed
 	cm.dynamicClients[name] = clients.dynamic
+	cm.restMappers[name] = clients.mapper
 	cm.contexts[name] = contextInfo
 	cm.currentContext = name
 
@@ -205,6 +211,7 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 		cm.restConfigs[uniqueName] = clients.config
 		cm.clients[uniqueName] = clients.typed
 		cm.dynamicClients[uniqueName] = clients.dynamic
+		cm.restMappers[uniqueName] = clients.mapper
 		cm.contexts[uniqueName] = contextInfo
 	}
 
@@ -237,6 +244,7 @@ func (cm *Manager) DeleteContext(name string) error {
 	delete(cm.contexts, name)
 	delete(cm.clients, name)
 	delete(cm.dynamicClients, name)
+	delete(cm.restMappers, name)
 	delete(cm.kubeconfigs, name)
 	delete(cm.restConfigs, name)
 
@@ -290,12 +298,14 @@ func (cm *Manager) RenameContext(oldName, newName string) error {
 	cm.contexts[newName] = contextInfo
 	cm.clients[newName] = cm.clients[oldName]
 	cm.dynamicClients[newName] = cm.dynamicClients[oldName]
+	cm.restMappers[newName] = cm.restMappers[oldName]
 	cm.kubeconfigs[newName] = cm.kubeconfigs[oldName]
 	cm.restConfigs[newName] = cm.restConfigs[oldName]
 
 	delete(cm.contexts, oldName)
 	delete(cm.clients, oldName)
 	delete(cm.dynamicClients, oldName)
+	delete(cm.restMappers, oldName)
 	delete(cm.kubeconfigs, oldName)
 	delete(cm.restConfigs, oldName)
 
@@ -548,6 +558,7 @@ type contextClients struct {
 	config  *rest.Config
 	typed   kubernetes.Interface
 	dynamic dynamic.Interface
+	mapper  meta.RESTMapper
 }
 
 // createClients builds clients for one named context of the kubeconfig behind
@@ -580,7 +591,11 @@ func (cm *Manager) clientsForConfig(config *rest.Config) (*contextClients, error
 		return nil, fmt.Errorf("error creating dynamic client: %w", err)
 	}
 
-	return &contextClients{config: config, typed: clientset, dynamic: dynamicClient}, nil
+	// Discovery runs on first use and again when a kind is unknown, so kinds from
+	// a newly installed CRD resolve without a reload.
+	mapper := restmapper.NewDeferredDiscoveryRESTMapper(memory.NewMemCacheClient(clientset.Discovery()))
+
+	return &contextClients{config: config, typed: clientset, dynamic: dynamicClient, mapper: mapper}, nil
 }
 
 // testConnection checks that the API server is reachable. It asks for the server
@@ -642,6 +657,19 @@ func detectInClusterNamespace(customPath string) string {
 
 func ptr[T any](v T) *T {
 	return &v
+}
+
+// GetCurrentRESTMapper returns the active context's mapper from kinds to API
+// resources. It caches discovery across calls.
+func (cm *Manager) GetCurrentRESTMapper() (meta.RESTMapper, error) {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
+	mapper, exists := cm.restMappers[cm.currentContext]
+	if !exists || mapper == nil {
+		return nil, errors.New("no active context - use the switch_context tool first")
+	}
+	return mapper, nil
 }
 
 // Ping reports whether the active cluster answers.
