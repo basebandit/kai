@@ -22,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: kai
-          image: ghcr.io/basebandit/kai:v1.4.0
+          image: ghcr.io/basebandit/kai:v1.4.1
           args:
             - -in-cluster
             - -transport=streamable-http
