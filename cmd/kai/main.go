@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"runtime/debug"
-	"strings"
 	"syscall"
 	"time"
 
@@ -17,246 +15,147 @@ import (
 	"github.com/basebandit/kai/tools"
 )
 
-const startingServerMsg = "starting server"
-
 var (
 	version = "dev"
 	commit  = "none"
 	date    = "unknown"
 )
 
-// buildVersion returns the version set by the release build, or else the one
-// that "go install" records in the binary.
-func buildVersion(linked string, info *debug.BuildInfo) string {
-	if linked != "dev" || info == nil || info.Main.Version == "" || info.Main.Version == "(devel)" {
-		return linked
+func main() {
+	if err := run(parseFlags()); err != nil {
+		slog.Error("kai failed", slog.String("error", err.Error()))
+		os.Exit(1)
 	}
-	return strings.TrimPrefix(info.Main.Version, "v")
 }
 
-func main() {
+func run(o options) error {
 	info, _ := debug.ReadBuildInfo()
 	version = buildVersion(version, info)
-
-	var (
-		kubeconfig     string
-		contextName    string
-		inCluster      bool
-		transport      string
-		sseAddr        string
-		logFormat      string
-		logLevel       string
-		tlsCert        string
-		tlsKey         string
-		requestTimeout time.Duration
-		metricsEnabled bool
-		metricsAddr    string
-		authToken      string
-		allowedOrigins string
-		readOnly       bool
-		enableTools    string
-		disableTools   string
-		namespaces     string
-		kubeQPS        float64
-		kubeBurst      int
-		showVersion    bool
-	)
-
-	flag.StringVar(&kubeconfig, "kubeconfig", "", "Path to kubeconfig file (default: KUBECONFIG, then ~/.kube/config)")
-	flag.StringVar(&contextName, "context", "local", "Name for the loaded context")
-	flag.BoolVar(&inCluster, "in-cluster", false, "Use in-cluster Kubernetes configuration (for running inside a pod)")
-	flag.StringVar(&transport, "transport", "stdio", "Transport mode: stdio (default), streamable-http, or sse-legacy. \"sse\" is accepted as a deprecated alias of \"sse-legacy\".")
-	flag.StringVar(&sseAddr, "sse-addr", ":8080", "Address for the HTTP listener (used with streamable-http or sse-legacy). The flag name is kept for backwards compatibility.")
-	flag.StringVar(&logFormat, "log-format", "json", "Log format: json (default) or text")
-	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
-	flag.StringVar(&tlsCert, "tls-cert", "", "Path to TLS certificate file (enables HTTPS for SSE)")
-	flag.StringVar(&tlsKey, "tls-key", "", "Path to TLS private key file (enables HTTPS for SSE)")
-	flag.DurationVar(&requestTimeout, "request-timeout", 30*time.Second, "Timeout for Kubernetes API requests")
-	flag.BoolVar(&metricsEnabled, "metrics", true, "Enable Prometheus metrics endpoint at /metrics")
-	flag.StringVar(&metricsAddr, "metrics-addr", "", "Serve /metrics on this separate address instead of the MCP listener")
-	flag.StringVar(&authToken, "auth-token", "", "Bearer token required on the HTTP MCP endpoints. Prefer the KAI_AUTH_TOKEN environment variable: flags are visible in the process list")
-	flag.StringVar(&allowedOrigins, "allowed-origins", "", "Comma-separated browser origins allowed to call the HTTP MCP endpoints (default: pages on localhost only)")
-	flag.BoolVar(&readOnly, "read-only", false, "Register only read-only tools and refuse any Kubernetes request that could change the cluster")
-	flag.StringVar(&enableTools, "enable-tools", "", "Comma-separated tools to register (default all)")
-	flag.StringVar(&disableTools, "disable-tools", "", "Comma-separated tools to leave out; wins over --enable-tools")
-	flag.StringVar(&namespaces, "namespaces", "", "Comma-separated namespaces Kai may access; cluster-scoped resources and all-namespace queries are refused")
-	flag.Float64Var(&kubeQPS, "kube-qps", 50, "Maximum sustained requests per second to each Kubernetes API server")
-	flag.IntVar(&kubeBurst, "kube-burst", 100, "Maximum burst of requests to each Kubernetes API server")
-	flag.BoolVar(&showVersion, "version", false, "Show version information")
-	flag.Parse()
-
-	if authToken == "" {
-		authToken = os.Getenv("KAI_AUTH_TOKEN")
-	}
-
-	logger := initLogger(logFormat, logLevel)
-	slog.SetDefault(logger)
-
-	if showVersion {
+	if o.showVersion {
 		fmt.Printf("kai version %s (commit: %s, built: %s)\n", version, commit, date)
-		os.Exit(0)
+		return nil
 	}
 
+	slog.SetDefault(initLogger(o.logFormat, o.logLevel))
+
+	cm, err := connect(o)
+	if err != nil {
+		return err
+	}
+	s, err := newServer(o, cm)
+	if err != nil {
+		return err
+	}
+	return serveUntilSignal(o, s, cm)
+}
+
+// connect loads the kubeconfig, or the pod's own credentials with -in-cluster.
+func connect(o options) (*cluster.Manager, error) {
 	cm := cluster.New(
-		cluster.WithRequestTimeout(requestTimeout),
+		cluster.WithRequestTimeout(o.requestTimeout),
 		cluster.WithUserAgent("kai/"+version),
-		cluster.WithRateLimit(float32(kubeQPS), kubeBurst),
-		cluster.WithReadOnly(readOnly),
-		cluster.WithNamespaces(splitList(namespaces)...),
+		cluster.WithRateLimit(float32(o.kubeQPS), o.kubeBurst),
+		cluster.WithReadOnly(o.readOnly),
+		cluster.WithNamespaces(splitList(o.namespaces)...),
 	)
 
-	if inCluster {
-		if err := cm.LoadInClusterConfig(contextName); err != nil {
-			logger.Error(
-				"failed to load in-cluster config",
-				slog.String("error", err.Error()),
-			)
-			os.Exit(1)
+	if o.inCluster {
+		if err := cm.LoadInClusterConfig(o.contextName); err != nil {
+			return nil, err
 		}
-		logger.Info(
-			"in-cluster config loaded",
-			slog.String("context", contextName),
-		)
-	} else {
-		if err := cm.LoadKubeConfig(contextName, kubeconfig); err != nil {
-			logger.Error(
-				"failed to load kubeconfig",
-				slog.String("path", kubeconfig),
-				slog.String("error", err.Error()),
-			)
-			os.Exit(1)
-		}
-		logger.Info(
-			"kubeconfig loaded",
-			slog.String("path", kubeconfig),
-			slog.String("context", contextName),
-		)
+		slog.Info("in-cluster config loaded", slog.String("context", o.contextName))
+		return cm, nil
 	}
 
-	disabledTools := splitList(disableTools)
-	if inCluster {
+	if err := cm.LoadKubeConfig(o.contextName, o.kubeconfig); err != nil {
+		return nil, fmt.Errorf("failed to load kubeconfig %q: %w", o.kubeconfig, err)
+	}
+	slog.Info("kubeconfig loaded",
+		slog.String("path", o.kubeconfig),
+		slog.String("context", o.contextName),
+	)
+	return cm, nil
+}
+
+// newServer registers every tool that the options allow.
+func newServer(o options, cm *cluster.Manager) (*kai.Server, error) {
+	disabledTools := splitList(o.disableTools)
+	if o.inCluster {
 		// These listen on localhost, which inside a pod nobody else can reach.
 		disabledTools = append(disabledTools, "start_port_forward", "stop_port_forward", "list_port_forwards")
 	}
 
-	serverOpts := []kai.ServerOption{
+	opts := []kai.ServerOption{
 		kai.WithVersion(version),
-		kai.WithRequestTimeout(requestTimeout),
-		kai.WithMetrics(metricsEnabled),
-		kai.WithMetricsAddr(metricsAddr),
-		kai.WithAuthToken(authToken),
-		kai.WithAllowedOrigins(splitList(allowedOrigins)...),
+		kai.WithRequestTimeout(o.requestTimeout),
+		kai.WithMetrics(o.metricsEnabled),
+		kai.WithMetricsAddr(o.metricsAddr),
+		kai.WithAuthToken(o.authToken),
+		kai.WithAllowedOrigins(splitList(o.allowedOrigins)...),
 		kai.WithReadinessCheck(cm.Ping),
-		kai.WithReadOnly(readOnly),
-		kai.WithEnabledTools(splitList(enableTools)...),
+		kai.WithReadOnly(o.readOnly),
+		kai.WithEnabledTools(splitList(o.enableTools)...),
 		kai.WithDisabledTools(disabledTools...),
 	}
-
-	if tlsCert != "" || tlsKey != "" {
-		serverOpts = append(serverOpts, kai.WithTLS(tlsCert, tlsKey))
+	if o.tlsCert != "" || o.tlsKey != "" {
+		opts = append(opts, kai.WithTLS(o.tlsCert, o.tlsKey))
 	}
 
-	s := kai.NewServer(serverOpts...)
-
+	s := kai.NewServer(opts...)
 	registerAllTools(s, cm)
 	if err := s.CheckToolFilters(); err != nil {
-		logger.Error("invalid tool filter", slog.String("error", err.Error()))
-		os.Exit(1)
+		return nil, fmt.Errorf("invalid tool filter: %w", err)
 	}
+	return s, nil
+}
 
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+// serveUntilSignal returns when the transport ends or the process is told to stop.
+func serveUntilSignal(o options, s *kai.Server, cm *cluster.Manager) error {
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 
-	errChan := make(chan error, 1)
-
-	go func() {
-		switch transport {
-		case "streamable-http", "http":
-			logger.Info(
-				startingServerMsg,
-				slog.String("transport", "streamable-http"),
-				slog.String("address", sseAddr),
-			)
-			errChan <- s.ServeStreamableHTTP(sseAddr)
-		case "sse":
-			logger.Warn("transport \"sse\" is deprecated; use \"sse-legacy\" or migrate to \"streamable-http\"")
-			fallthrough
-		case "sse-legacy":
-			logger.Info(
-				startingServerMsg,
-				slog.String("transport", "sse-legacy"),
-				slog.String("address", sseAddr),
-			)
-			errChan <- s.ServeSSE(sseAddr)
-		case "stdio", "":
-			logger.Info(
-				startingServerMsg,
-				slog.String("transport", "stdio"),
-			)
-			errChan <- s.Serve()
-		default:
-			errChan <- fmt.Errorf("unknown transport %q (valid: stdio, streamable-http, sse-legacy)", transport)
-		}
-	}()
+	served := make(chan error, 1)
+	go func() { served <- serve(o, s) }()
 
 	select {
-	case err := <-errChan:
-		if err != nil {
-			logger.Error("server error", slog.String("error", err.Error()))
-			os.Exit(1)
+	case err := <-served:
+		if err == nil {
+			slog.Info("server stopped")
 		}
-	case sig := <-sigChan:
-		logger.Info("shutdown initiated", slog.String("signal", sig.String()))
-
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-
-		if err := s.Shutdown(shutdownCtx); err != nil {
-			logger.Error("shutdown error", slog.String("error", err.Error()))
-		}
-		cm.StopAllPortForwards()
+		return err
+	case sig := <-stop:
+		slog.Info("shutdown initiated", slog.String("signal", sig.String()))
 	}
 
-	logger.Info("server stopped")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := s.Shutdown(ctx); err != nil {
+		slog.Error("shutdown error", slog.String("error", err.Error()))
+	}
+	cm.StopAllPortForwards()
+	slog.Info("server stopped")
+	return nil
 }
 
-// splitList parses a comma-separated flag value, dropping blanks.
-func splitList(value string) []string {
-	var items []string
-	for item := range strings.SplitSeq(value, ",") {
-		if item = strings.TrimSpace(item); item != "" {
-			items = append(items, item)
-		}
-	}
-	return items
-}
+func serve(o options, s *kai.Server) error {
+	const starting = "starting server"
 
-func initLogger(format, level string) *slog.Logger {
-	var lvl slog.Level
-	switch level {
-	case "debug":
-		lvl = slog.LevelDebug
-	case "warn":
-		lvl = slog.LevelWarn
-	case "error":
-		lvl = slog.LevelError
+	switch o.transport {
+	case "stdio", "":
+		slog.Info(starting, slog.String("transport", "stdio"))
+		return s.Serve()
+	case "streamable-http", "http":
+		slog.Info(starting, slog.String("transport", "streamable-http"), slog.String("address", o.sseAddr))
+		return s.ServeStreamableHTTP(o.sseAddr)
+	case "sse":
+		slog.Warn("transport \"sse\" is deprecated; use \"sse-legacy\" or migrate to \"streamable-http\"")
+		fallthrough
+	case "sse-legacy":
+		slog.Info(starting, slog.String("transport", "sse-legacy"), slog.String("address", o.sseAddr))
+		return s.ServeSSE(o.sseAddr)
 	default:
-		lvl = slog.LevelInfo
+		return fmt.Errorf("unknown transport %q (valid: stdio, streamable-http, sse-legacy)", o.transport)
 	}
-
-	opts := &slog.HandlerOptions{
-		Level: lvl,
-	}
-
-	var handler slog.Handler
-	switch format {
-	case "text":
-		handler = slog.NewTextHandler(os.Stderr, opts)
-	default:
-		handler = slog.NewJSONHandler(os.Stderr, opts)
-	}
-
-	return slog.New(handler)
 }
 
 func registerAllTools(s *kai.Server, cm *cluster.Manager) {
