@@ -5,7 +5,7 @@ Thank you for your interest in contributing to Kai! We welcome contributions of 
 ## Quick Start
 
 ### Prerequisites
-- Go 1.23 or later
+- Go, at the version in `go.mod` or later
 - Git
 
 ### Setup
@@ -37,7 +37,7 @@ For small bug fixes, you can skip directly to step 2.
 ### 2. Development Workflow
 1. Create a branch:
    ```bash
-   git checkout -b feature/your-feature-name
+   git checkout -b feat/your-feature-name
    ```
 
 2. Make your changes following our [guidelines](#development-guidelines)
@@ -51,9 +51,9 @@ For small bug fixes, you can skip directly to step 2.
    golangci-lint run
    ```
 
-4. Commit with clear messages:
+4. Commit with one-line [Conventional Commits](https://www.conventionalcommits.org) messages:
    ```bash
-   git commit -m "Add support for ConfigMaps (#123)"
+   git commit -m "feat: add support for ConfigMaps"
    ```
 
 5. Push and create a Pull Request
@@ -65,6 +65,8 @@ For small bug fixes, you can skip directly to step 2.
 - [ ] References related issue(s)
 
 ## Development Guidelines
+
+Conventions for code, Git, pull requests and releases are in [AGENTS.md](./AGENTS.md). They apply to people and coding agents alike.
 
 ### Code Style
 - Follow standard Go conventions (`go fmt`)
