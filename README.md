@@ -19,8 +19,21 @@ so it does not need `kubectl`. Run it on your machine for a local cluster, or
 inside a cluster for a team.
 
 <p align="center">
-  <img src="./claude_desktop.png" alt="Claude Desktop listing pods through Kai" width="720">
+  <img src="./docs/demo/rollback.gif" alt="Kai finds a failing pod and rolls its deployment back; kubectl confirms it" width="800">
 </p>
+
+<details>
+<summary><b>More demos:</b> repair a Service, stay inside a namespace</summary>
+
+**A Service without traffic.** Kai finds the wrong selector and fixes it.
+
+<img src="./docs/demo/service.gif" alt="Kai repairs a Service that matches no pods" width="800">
+
+**A request outside the limits.** With `-namespaces=shop`, Kai refuses to touch `billing`.
+
+<img src="./docs/demo/limits.gif" alt="Kai refuses to delete a deployment in another namespace" width="800">
+
+</details>
 
 ## Features
 
