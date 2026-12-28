@@ -68,7 +68,7 @@ func (t guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // deny returns why a request is refused, or "" when it is allowed.
 func (g guard) deny(method, path string) string {
-	if g.readOnly && method != http.MethodGet && method != http.MethodHead {
+	if g.readOnly && (method != http.MethodGet && method != http.MethodHead || opensConnection(path)) {
 		return "kai is running in read-only mode"
 	}
 	if len(g.namespaces) == 0 {
@@ -107,6 +107,23 @@ func (g guard) deny(method, path string) string {
 		return "changing a namespace itself is not allowed while kai is limited to a namespace list"
 	}
 	return ""
+}
+
+// opensConnection reports whether path is a subresource that reaches into a pod,
+// node or service. WebSocket clients open these with GET, yet they can run
+// commands or send any request.
+func opensConnection(path string) bool {
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	for i, s := range segments {
+		switch s {
+		case "exec", "attach", "portforward", "proxy":
+			// <resource>/<name>/<subresource>; elsewhere it is an object's name.
+			if i >= 2 && slices.Contains([]string{"pods", "nodes", "services"}, segments[i-2]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // forbidden answers a request the way the API server would, so callers handle

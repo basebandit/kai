@@ -45,6 +45,22 @@ func TestGuardDeny(t *testing.T) {
 	}
 }
 
+func TestReadOnlyDeniesConnectSubresources(t *testing.T) {
+	readOnly := guard{readOnly: true}
+	for path, allowed := range map[string]bool{
+		"/api/v1/namespaces/a/pods/p/exec":            false,
+		"/api/v1/namespaces/a/pods/p/attach":          false,
+		"/api/v1/namespaces/a/pods/p/portforward":     false,
+		"/api/v1/namespaces/a/services/s/proxy/admin": false,
+		"/api/v1/nodes/n/proxy/run":                   false,
+		"/api/v1/namespaces/a/pods/p/log":             true,
+		"/api/v1/namespaces/a/services/proxy":         true,
+		"/api/v1/namespaces/proxy/pods":               true,
+	} {
+		assert.Equal(t, allowed, readOnly.deny(http.MethodGet, path) == "", path)
+	}
+}
+
 func TestGuardAppliesToEveryClient(t *testing.T) {
 	prod, hits := newCountingAPIServer(t)
 	path := writeTwoContextKubeconfig(t, prod.URL, prod.URL)
