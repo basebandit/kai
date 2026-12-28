@@ -6,7 +6,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 # Copy only the source needed to build the binary (no recursive context copy).
-COPY interfaces.go server.go types.go ./
+COPY *.go ./
 COPY cluster/ cluster/
 COPY tools/ tools/
 COPY cmd/ cmd/
