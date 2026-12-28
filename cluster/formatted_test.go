@@ -1623,3 +1623,10 @@ func TestFormatIngressList(t *testing.T) {
 		assert.Contains(t, result, "Labels: 2")
 	})
 }
+
+func TestLabelsPrintInTheSameOrderEveryTime(t *testing.T) {
+	labels := map[string]string{"c": "3", "a": "1", "b": "2"}
+	for range 20 {
+		assert.Equal(t, "\nLabels:\n- a: 1\n- b: 2\n- c: 3\n", formatMap("Labels", labels))
+	}
+}
