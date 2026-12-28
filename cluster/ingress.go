@@ -95,67 +95,16 @@ func (i *Ingress) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 		ingress.Spec.DefaultBackend = backend
 	}
 
-	// Set rules
 	if len(i.Rules) > 0 {
-		rules := make([]networkingv1.IngressRule, 0, len(i.Rules))
-		for _, rule := range i.Rules {
-			ingressRule := networkingv1.IngressRule{
-				Host: rule.Host,
-			}
-
-			if len(rule.Paths) > 0 {
-				paths := make([]networkingv1.HTTPIngressPath, 0, len(rule.Paths))
-				for _, path := range rule.Paths {
-					pathType := networkingv1.PathTypePrefix
-					if path.PathType != "" {
-						switch path.PathType {
-						case "Exact":
-							pathType = networkingv1.PathTypeExact
-						case "Prefix":
-							pathType = networkingv1.PathTypePrefix
-						case "ImplementationSpecific":
-							pathType = networkingv1.PathTypeImplementationSpecific
-						default:
-							return result, fmt.Errorf("invalid path type: %s", path.PathType)
-						}
-					}
-
-					backend, err := i.createIngressBackend(&kai.IngressBackend{
-						ServiceName: path.ServiceName,
-						ServicePort: path.ServicePort,
-					})
-					if err != nil {
-						return result, err
-					}
-
-					ingressPath := networkingv1.HTTPIngressPath{
-						Path:     path.Path,
-						PathType: &pathType,
-						Backend:  *backend,
-					}
-					paths = append(paths, ingressPath)
-				}
-				ingressRule.HTTP = &networkingv1.HTTPIngressRuleValue{
-					Paths: paths,
-				}
-			}
-
-			rules = append(rules, ingressRule)
+		rules, err := i.toRules()
+		if err != nil {
+			return result, err
 		}
 		ingress.Spec.Rules = rules
 	}
 
-	// Set TLS configuration
 	if len(i.TLS) > 0 {
-		tlsConfigs := make([]networkingv1.IngressTLS, 0, len(i.TLS))
-		for _, tls := range i.TLS {
-			tlsConfig := networkingv1.IngressTLS{
-				Hosts:      tls.Hosts,
-				SecretName: tls.SecretName,
-			}
-			tlsConfigs = append(tlsConfigs, tlsConfig)
-		}
-		ingress.Spec.TLS = tlsConfigs
+		ingress.Spec.TLS = i.toTLS()
 	}
 
 	createdIngress, err := client.NetworkingV1().Ingresses(i.Namespace).Create(timeoutCtx, ingress, metav1.CreateOptions{})
@@ -277,99 +226,8 @@ func (i *Ingress) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string,
 		return result, fmt.Errorf("Ingress %q not found in namespace %q: %w", i.Name, i.Namespace, err)
 	}
 
-	// Update fields if specified
-	if i.IngressClassName != "" {
-		existingIngress.Spec.IngressClassName = &i.IngressClassName
-	}
-
-	if i.Labels != nil {
-		if existingIngress.Labels == nil {
-			existingIngress.Labels = make(map[string]string)
-		}
-		for k, v := range convertToStringMap(i.Labels) {
-			existingIngress.Labels[k] = v
-		}
-	}
-
-	if i.Annotations != nil {
-		if existingIngress.Annotations == nil {
-			existingIngress.Annotations = make(map[string]string)
-		}
-		for k, v := range convertToStringMap(i.Annotations) {
-			existingIngress.Annotations[k] = v
-		}
-	}
-
-	// Update rules if specified
-	if len(i.Rules) > 0 {
-		rules := make([]networkingv1.IngressRule, 0, len(i.Rules))
-		for _, rule := range i.Rules {
-			ingressRule := networkingv1.IngressRule{
-				Host: rule.Host,
-			}
-
-			if len(rule.Paths) > 0 {
-				paths := make([]networkingv1.HTTPIngressPath, 0, len(rule.Paths))
-				for _, path := range rule.Paths {
-					pathType := networkingv1.PathTypePrefix
-					if path.PathType != "" {
-						switch path.PathType {
-						case "Exact":
-							pathType = networkingv1.PathTypeExact
-						case "Prefix":
-							pathType = networkingv1.PathTypePrefix
-						case "ImplementationSpecific":
-							pathType = networkingv1.PathTypeImplementationSpecific
-						default:
-							return result, fmt.Errorf("invalid path type: %s", path.PathType)
-						}
-					}
-
-					backend, err := i.createIngressBackend(&kai.IngressBackend{
-						ServiceName: path.ServiceName,
-						ServicePort: path.ServicePort,
-					})
-					if err != nil {
-						return result, err
-					}
-
-					ingressPath := networkingv1.HTTPIngressPath{
-						Path:     path.Path,
-						PathType: &pathType,
-						Backend:  *backend,
-					}
-					paths = append(paths, ingressPath)
-				}
-				ingressRule.HTTP = &networkingv1.HTTPIngressRuleValue{
-					Paths: paths,
-				}
-			}
-
-			rules = append(rules, ingressRule)
-		}
-		existingIngress.Spec.Rules = rules
-	}
-
-	// Update default backend if specified
-	if i.DefaultBackend != nil {
-		backend, err := i.createIngressBackend(i.DefaultBackend)
-		if err != nil {
-			return result, err
-		}
-		existingIngress.Spec.DefaultBackend = backend
-	}
-
-	// Update TLS if specified
-	if len(i.TLS) > 0 {
-		tlsConfigs := make([]networkingv1.IngressTLS, 0, len(i.TLS))
-		for _, tls := range i.TLS {
-			tlsConfig := networkingv1.IngressTLS{
-				Hosts:      tls.Hosts,
-				SecretName: tls.SecretName,
-			}
-			tlsConfigs = append(tlsConfigs, tlsConfig)
-		}
-		existingIngress.Spec.TLS = tlsConfigs
+	if err := i.applyTo(existingIngress); err != nil {
+		return result, err
 	}
 
 	updatedIngress, err := client.NetworkingV1().Ingresses(i.Namespace).Update(timeoutCtx, existingIngress, metav1.UpdateOptions{})
@@ -427,6 +285,87 @@ func (i *Ingress) validate() error {
 	}
 
 	return nil
+}
+
+// applyTo changes ingress to the values set in i.
+func (i *Ingress) applyTo(ingress *networkingv1.Ingress) error {
+	if i.IngressClassName != "" {
+		ingress.Spec.IngressClassName = &i.IngressClassName
+	}
+	if i.Labels != nil {
+		mergeLabels(&ingress.Labels, convertToStringMap(i.Labels))
+	}
+	if i.Annotations != nil {
+		mergeLabels(&ingress.Annotations, convertToStringMap(i.Annotations))
+	}
+	if len(i.Rules) > 0 {
+		rules, err := i.toRules()
+		if err != nil {
+			return err
+		}
+		ingress.Spec.Rules = rules
+	}
+	if i.DefaultBackend != nil {
+		backend, err := i.createIngressBackend(i.DefaultBackend)
+		if err != nil {
+			return err
+		}
+		ingress.Spec.DefaultBackend = backend
+	}
+	if len(i.TLS) > 0 {
+		ingress.Spec.TLS = i.toTLS()
+	}
+	return nil
+}
+
+func (i *Ingress) toRules() ([]networkingv1.IngressRule, error) {
+	rules := make([]networkingv1.IngressRule, 0, len(i.Rules))
+	for _, rule := range i.Rules {
+		ingressRule := networkingv1.IngressRule{Host: rule.Host}
+		if len(rule.Paths) > 0 {
+			ingressRule.HTTP = &networkingv1.HTTPIngressRuleValue{}
+		}
+		for _, path := range rule.Paths {
+			pathType, err := toPathType(path.PathType)
+			if err != nil {
+				return nil, err
+			}
+			backend, err := i.createIngressBackend(&kai.IngressBackend{
+				ServiceName: path.ServiceName,
+				ServicePort: path.ServicePort,
+			})
+			if err != nil {
+				return nil, err
+			}
+			ingressRule.HTTP.Paths = append(ingressRule.HTTP.Paths, networkingv1.HTTPIngressPath{
+				Path:     path.Path,
+				PathType: &pathType,
+				Backend:  *backend,
+			})
+		}
+		rules = append(rules, ingressRule)
+	}
+	return rules, nil
+}
+
+// toPathType defaults to Prefix.
+func toPathType(name string) (networkingv1.PathType, error) {
+	switch t := networkingv1.PathType(name); t {
+	case "":
+		return networkingv1.PathTypePrefix, nil
+	case networkingv1.PathTypeExact, networkingv1.PathTypePrefix, networkingv1.PathTypeImplementationSpecific:
+		return t, nil
+	default:
+		return "", fmt.Errorf("invalid path type: %s", name)
+	}
+}
+
+func (i *Ingress) toTLS() []networkingv1.IngressTLS {
+	configs := make([]networkingv1.IngressTLS, 0, len(i.TLS))
+	for _, tls := range i.TLS {
+		configs = append(configs, networkingv1.IngressTLS{Hosts: tls.Hosts, SecretName: tls.SecretName})
+	}
+	return configs
 }
 
 func (i *Ingress) createIngressBackend(backend *kai.IngressBackend) (*networkingv1.IngressBackend, error) {
