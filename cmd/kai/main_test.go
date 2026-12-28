@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"runtime/debug"
 	"testing"
 
@@ -59,4 +60,31 @@ func TestBuildVersion(t *testing.T) {
 	assert.Equal(t, "1.2.3", buildVersion("dev", module("v1.2.3")), "go install records it in the binary")
 	assert.Equal(t, "dev", buildVersion("dev", module("(devel)")))
 	assert.Equal(t, "dev", buildVersion("dev", nil))
+}
+
+// Some model APIs reject a tool with an array parameter that has no items schema.
+func TestArrayParametersDeclareItems(t *testing.T) {
+	_, all := listTools(t)
+	for name, tool := range all {
+		for param, schema := range tool.Tool.InputSchema.Properties {
+			if property := schema.(map[string]any); property["type"] == "array" {
+				assert.Contains(t, property, "items", "%s: %s", name, param)
+			}
+		}
+	}
+}
+
+// Every session pays for the tool list in tokens before the first question.
+func TestToolListStaysSmall(t *testing.T) {
+	const maxBytes = 40_000 // about 10,000 tokens
+
+	_, all := listTools(t)
+	size := 0
+	for _, tool := range all {
+		schema, err := json.Marshal(tool.Tool.InputSchema)
+		require.NoError(t, err)
+		size += len(tool.Tool.Name) + len(tool.Tool.Description) + len(schema)
+	}
+	assert.LessOrEqual(t, size, maxBytes, "shorten descriptions before raising the limit")
+	t.Logf("tool list: %d bytes", size)
 }

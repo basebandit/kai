@@ -16,10 +16,16 @@ func RegisterApplyTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		"apply_yaml",
 		mcp.WithDescription("Apply one or more Kubernetes resources from a YAML/JSON manifest with server-side apply (like `kubectl apply --server-side -f`). Creates absent resources; on existing ones only the fields in the manifest change. Accepts any kind, including custom resources, and several documents separated by `---`. If some objects fail, the rest are still applied and each outcome is listed."),
 		idempotentMutationAnnotation("Apply manifest"),
-		mcp.WithString("manifest", mcp.Required(),
-			mcp.Description("Raw YAML/JSON manifest text.")),
-		mcp.WithString("namespace", mcp.Description("Default namespace for namespaced objects that omit metadata.namespace. Ignored for cluster-scoped kinds.")),
-		mcp.WithBoolean("force", mcp.Description("Take over fields that another manager (such as Helm or a controller) set to a different value. Without it, such a conflict fails and names the owner (default false).")),
+		mcp.WithString("manifest",
+			mcp.Required(),
+			mcp.Description("Raw YAML/JSON manifest text."),
+		),
+		mcp.WithString("namespace",
+			mcp.Description("Default namespace for namespaced objects that omit metadata.namespace. Ignored for cluster-scoped kinds."),
+		),
+		mcp.WithBoolean("force",
+			mcp.Description("Take over fields that another manager (such as Helm or a controller) set to a different value. Without it, such a conflict fails and names the owner (default false)."),
+		),
 	), applyYAMLHandler(cm))
 }
 

@@ -25,11 +25,10 @@ func RegisterContextTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(getCurrentContextTool, getCurrentContextHandler(cm))
 
 	switchContextTool := mcp.NewTool("switch_context",
-		mcp.WithDescription("Switch to a different Kubernetes context"),
+		mcp.WithDescription("Switch the active Kubernetes context, for every client of this Kai server"),
 		idempotentMutationAnnotation("Switch context"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the context to switch to"),
 		),
 	)
 	s.AddTool(switchContextTool, switchContextHandler(cm))
@@ -48,11 +47,10 @@ func RegisterContextTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(loadKubeconfigTool, loadKubeconfigHandler(cm))
 
 	deleteContextTool := mcp.NewTool("delete_context",
-		mcp.WithDescription("Remove a context from the manager"),
+		mcp.WithDescription("Remove a context from Kai. The kubeconfig file stays as it is"),
 		destructiveAnnotation("Delete context"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the context to delete"),
 		),
 	)
 	s.AddTool(deleteContextTool, deleteContextHandler(cm))
@@ -72,11 +70,10 @@ func RegisterContextTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(renameContextTool, renameContextHandler(cm))
 
 	describeContextTool := mcp.NewTool("describe_context",
-		mcp.WithDescription("Get detailed information about a specific context"),
+		mcp.WithDescription("Get details of a context"),
 		readOnlyAnnotation("Describe context"),
 		mcp.WithString("name",
 			mcp.Required(),
-			mcp.Description("Name of the context to describe"),
 		),
 	)
 	s.AddTool(describeContextTool, describeContextHandler(cm))
