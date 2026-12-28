@@ -68,7 +68,8 @@ func (t guardedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // deny returns why a request is refused, or "" when it is allowed.
 func (g guard) deny(method, path string) string {
-	if g.readOnly && (method != http.MethodGet && method != http.MethodHead || opensConnection(path)) {
+	reads := method == http.MethodGet || method == http.MethodHead
+	if g.readOnly && (!reads || opensConnection(path)) {
 		return "kai is running in read-only mode"
 	}
 	if len(g.namespaces) == 0 {
@@ -80,33 +81,36 @@ func (g guard) deny(method, path string) string {
 	if slices.Contains(segments, "..") || slices.Contains(segments, ".") {
 		return "path is not allowed"
 	}
-	root := slices.IndexFunc(segments, func(s string) bool { return s == "api" || s == "apis" })
-	if root < 0 {
-		return "" // non-resource endpoints such as /version
-	}
-
-	// Skip /api/<version> or /apis/<group>/<version>. Anything shorter is
-	// discovery, which exposes no objects.
-	resource := root + 2
-	if segments[root] == "apis" {
-		resource = root + 3
-	}
-	if len(segments) <= resource {
+	resource := resourceSegments(segments)
+	if len(resource) == 0 {
 		return ""
 	}
-
-	rest := segments[resource:]
-	if rest[0] != "namespaces" || len(rest) < 2 {
+	if resource[0] != "namespaces" || len(resource) < 2 {
 		return "only namespaced access is allowed: kai is limited to namespaces " + strings.Join(g.namespaces, ", ")
 	}
-	if !slices.Contains(g.namespaces, rest[1]) {
+	if !slices.Contains(g.namespaces, resource[1]) {
 		return fmt.Sprintf("namespace %q is not allowed: kai is limited to namespaces %s",
-			rest[1], strings.Join(g.namespaces, ", "))
+			resource[1], strings.Join(g.namespaces, ", "))
 	}
-	if len(rest) == 2 && method != http.MethodGet && method != http.MethodHead {
+	if len(resource) == 2 && !reads {
 		return "changing a namespace itself is not allowed while kai is limited to a namespace list"
 	}
 	return ""
+}
+
+// resourceSegments returns what follows /api/<version> or
+// /apis/<group>/<version>. It is empty for discovery and for non-resource
+// endpoints such as /version, which expose no objects.
+func resourceSegments(segments []string) []string {
+	root := slices.IndexFunc(segments, func(s string) bool { return s == "api" || s == "apis" })
+	if root < 0 {
+		return nil
+	}
+	start := root + 2
+	if segments[root] == "apis" {
+		start = root + 3
+	}
+	return segments[min(start, len(segments)):]
 }
 
 // opensConnection reports whether path is a subresource that reaches into a pod,
