@@ -26,7 +26,7 @@ func RegisterEventTools(s kai.ServerInterface, cm kai.ClusterManager) {
 			mcp.Description("Filter to events about a specific object by name (e.g. a pod name)"),
 		),
 		mcp.WithNumber("limit",
-			mcp.Description("Maximum number of events (default: all)"),
+			mcp.Description("Number of latest events (default 100)"),
 		),
 	)
 	s.AddTool(listEventsTool, listEventsHandler(cm))
