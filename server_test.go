@@ -97,3 +97,8 @@ func TestOpsEndpoints(t *testing.T) {
 		assert.Contains(t, string(body), want, path)
 	}
 }
+
+func TestBaseURLScheme(t *testing.T) {
+	assert.Equal(t, "http://127.0.0.1:8080", NewServer().baseURL("127.0.0.1:8080"))
+	assert.Equal(t, "https://127.0.0.1:8080", NewServer(WithTLS("cert.pem", "key.pem")).baseURL("127.0.0.1:8080"))
+}
