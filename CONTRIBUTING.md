@@ -66,7 +66,7 @@ For small bug fixes, you can skip directly to step 2.
 
 ## Development Guidelines
 
-Conventions for code, Git, pull requests and releases are in [AGENTS.md](./AGENTS.md). They apply to people and coding agents alike.
+Conventions for code, Git and pull requests are in [AGENTS.md](./AGENTS.md). They apply to people and coding agents alike.
 
 ### Code Style
 - Follow standard Go conventions (`go fmt`)
