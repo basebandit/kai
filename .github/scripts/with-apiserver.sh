@@ -18,7 +18,7 @@ work=$(mktemp -d)
 pids=()
 cleanup() {
   status=$?
-  if [ "$status" -ne 0 ]; then tail -n 20 "$work"/*.log || true; fi
+  if [[ "$status" -ne 0 ]]; then tail -n 20 "$work"/*.log || true; fi
   # Nothing here is worth a clean stop, and the API server would wait for etcd.
   kill -9 "${pids[@]}" 2>/dev/null || true
   wait 2>/dev/null || true
@@ -55,7 +55,7 @@ for _ in $(seq 60); do
   if curl -fsk -H "Authorization: Bearer $token" https://127.0.0.1:16443/readyz >/dev/null; then ready=1; break; fi
   sleep 1
 done
-[ "${ready:-}" ] || { echo "the API server did not become ready" >&2; exit 1; }
+[[ "${ready:-}" ]] || { echo "the API server did not become ready" >&2; exit 1; }
 
 KAI_TEST_KUBECONFIG="$(pwd -W 2>/dev/null || pwd)/kubeconfig"
 export KAI_TEST_KUBECONFIG
