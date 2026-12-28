@@ -125,6 +125,7 @@ func main() {
 		kai.WithMetricsAddr(metricsAddr),
 		kai.WithAuthToken(authToken),
 		kai.WithAllowedOrigins(splitList(allowedOrigins)...),
+		kai.WithReadinessCheck(cm.Ping),
 		kai.WithReadOnly(readOnly),
 		kai.WithEnabledTools(splitList(enableTools)...),
 		kai.WithDisabledTools(splitList(disableTools)...),
@@ -194,6 +195,7 @@ func main() {
 		if err := s.Shutdown(shutdownCtx); err != nil {
 			logger.Error("shutdown error", slog.String("error", err.Error()))
 		}
+		cm.StopAllPortForwards()
 	}
 
 	logger.Info("server stopped")

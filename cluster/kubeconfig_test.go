@@ -73,3 +73,23 @@ func TestKubeconfigDefaultMissing(t *testing.T) {
 	t.Setenv(clientcmd.RecommendedConfigPathEnvVar, filepath.Join(t.TempDir(), "missing"))
 	assert.ErrorContains(t, New().LoadKubeConfig("local", ""), "no kubeconfig found")
 }
+
+func TestPing(t *testing.T) {
+	srv, _ := newCountingAPIServer(t)
+	cm := New()
+	require.Error(t, cm.Ping(t.Context()), "no context loaded")
+	require.NoError(t, cm.LoadKubeConfig("local", writeContextFile(t, "a", srv.URL, "a")))
+	require.NoError(t, cm.Ping(t.Context()))
+	srv.Close()
+	assert.Error(t, cm.Ping(t.Context()))
+}
+
+func TestStopAllPortForwards(t *testing.T) {
+	cm := New()
+	stop := make(chan struct{})
+	cm.addPortForward(&PortForwardSession{stopChan: stop})
+	cm.StopAllPortForwards()
+	assert.Empty(t, cm.ListPortForwards())
+	_, open := <-stop
+	assert.False(t, open)
+}
