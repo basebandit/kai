@@ -6,13 +6,15 @@ on:
       - "*"
 
 permissions:
-  contents: write
-  packages: write # push images to GHCR
-  id-token: write # keyless signing
+  contents: read
 
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write # push images to GHCR
+      id-token: write # keyless signing
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,3 +61,40 @@ jobs:
           workdir: .
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # A separate job, so it can be rerun without publishing the images again.
+  mcp-registry:
+    needs: goreleaser
+    if: ${{ !contains(github.ref_name, '-') }} # skip prereleases
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # log in to the registry
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install mcp-publisher
+        run: |
+          archive=mcp-publisher_linux_amd64.tar.gz
+          url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${archive}"
+          curl --proto "=https" --tlsv1.2 -fsSL -O "$url" -O "$url.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+      - name: Set the released version
+        run: |
+          jq --arg v "${GITHUB_REF_NAME#v}" \
+            '.version = $v | .packages[0].identifier = "ghcr.io/basebandit/kai:v" + $v' \
+            server.json > server.tmp
+          mv server.tmp server.json
+      - name: Publish
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

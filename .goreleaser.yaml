@@ -55,6 +55,8 @@ dockers_v2:
       org.opencontainers.image.licenses: MIT
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
+      # The MCP registry checks this against the name in server.json.
+      io.modelcontextprotocol.server.name: io.github.basebandit/kai
 
 # Keyless signatures, tied to the identity of the release workflow.
 signs:
