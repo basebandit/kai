@@ -10,12 +10,12 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/util/httpstream"
 	"k8s.io/client-go/kubernetes"
 	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/transport/spdy"
+	"k8s.io/streaming/pkg/httpstream"
 )
 
 // PortForwardSession represents an active port forwarding session
@@ -66,7 +66,7 @@ func (cm *Manager) StartPortForward(
 	readyChan := make(chan struct{})
 	ports := []string{fmt.Sprintf("%d:%d", localPort, remotePort)}
 
-	fw, err := portforward.New(dialer, ports, stopChan, readyChan, nil, nil)
+	fw, err := portforward.NewForStreaming(dialer, ports, stopChan, readyChan, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create port forwarder: %w", err)
 	}
@@ -242,7 +242,7 @@ func portForwardDialer(config *rest.Config, namespace, podName string) (httpstre
 	reqURL := restClient.RESTClient().Post().
 		Resource("pods").Namespace(namespace).Name(podName).SubResource("portforward").URL()
 
-	webSocketDialer, err := portforward.NewSPDYOverWebsocketDialer(reqURL, config)
+	webSocketDialer, err := portforward.NewSPDYOverWebsocketDialerForStreaming(reqURL, config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create WebSocket dialer: %w", err)
 	}
@@ -251,9 +251,9 @@ func portForwardDialer(config *rest.Config, namespace, podName string) (httpstre
 	if err != nil {
 		return nil, fmt.Errorf("failed to create round tripper: %w", err)
 	}
-	spdyDialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, reqURL)
+	spdyDialer := spdy.NewDialerForStreaming(upgrader, &http.Client{Transport: transport}, http.MethodPost, reqURL)
 
-	return portforward.NewFallbackDialer(webSocketDialer, spdyDialer, func(err error) bool {
+	return portforward.NewFallbackDialerForStreaming(webSocketDialer, spdyDialer, func(err error) bool {
 		return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
 	}), nil
 }
