@@ -22,6 +22,7 @@ change while it runs.
 - Lists are bounded. Results go into a model's context window, so use `pageOptions` (default 100) and append `moreResults`.
 - Push filtering to the API server with label and field selectors.
 - Retry a read only for errors that `isTransient` accepts.
+- Controllers lag behind writes: status and child objects describe the previous spec until `observedGeneration` reaches `generation`. Before deciding from them, wait as `observedDeployment` does.
 - `checkNamespace` tolerates Forbidden, because accounts limited to a namespace often may not read the Namespace object.
 
 ## Writes
@@ -43,4 +44,5 @@ Message text varies between resources and versions.
 - List resources and verbs explicitly in roles; `*` also grants whatever is added later.
 - Containers meet the `restricted` Pod Security level, which the namespace enforces.
 - `replicas` stays at 1: sessions and the current context live in memory.
-- Validate with `kubectl kustomize deploy/base` and `kubectl kustomize deploy/overlays/read-write`, then `kubectl apply --dry-run=server` against a disposable cluster.
+- Give cluster-scoped objects a name unique across `deploy/`. Setups that share one take each other's permissions away.
+- Validate every setup you touched with `kubectl kustomize <dir>`, then `kubectl apply --dry-run=server` against a disposable cluster.

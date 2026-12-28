@@ -9,8 +9,6 @@ which talks to Kubernetes.
 - `Manager` is shared by concurrent requests. Hold its lock for state only, never across an API call.
 - Keep Secret values out of tool results and logs.
 - Log with `slog` to stderr. On the stdio transport, stdout carries the protocol.
-- A tool failure returns `mcp.NewToolResultError(msg), nil`, so the model can tell it from success.
-- `deploy/base` stays read-only.
 
 Before changing these areas, read the matching skill:
 
@@ -49,5 +47,4 @@ Bump all `k8s.io/*` modules together. When the Go version changes, update the im
 - One topic per PR, with its tests. Mention unrelated problems instead of fixing them.
 - Fill in the PR template, tick only what you ran, and set the milestone of the release it belongs to.
 - Merge stacked PRs in order with merge commits; squashing breaks the branches above.
-- Pushing a `v*` tag publishes a release, so tag only when asked, on a green `main`. Use an annotated tag: its body becomes the highlights in the release notes.
-- Before a major version, push `vX.0.0-rc.1` and test that prerelease first.
+- Pushing a `v*` tag publishes a release. Tag only when asked, and follow `.claude/skills/kai-release/SKILL.md`.
