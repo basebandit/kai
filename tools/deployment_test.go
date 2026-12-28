@@ -264,7 +264,7 @@ func TestDescribeDeploymentHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockDeploymentFactory, mockDeployment *testmocks.MockDeployment) {
 				// No setup needed
 			},
-			expectedOutput:           "Required parameter 'name' is missing",
+			expectedOutput:           "required parameter 'name' is missing",
 			expectDeploymentCreation: false,
 		},
 		{
@@ -276,7 +276,7 @@ func TestDescribeDeploymentHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockDeploymentFactory, mockDeployment *testmocks.MockDeployment) {
 				// No setup needed
 			},
-			expectedOutput:           "Parameter 'name' must be a non-empty string",
+			expectedOutput:           "parameter 'name' must be a non-empty string",
 			expectDeploymentCreation: false,
 		},
 		{
@@ -427,7 +427,7 @@ func TestUpdateDeploymentHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockDeploymentFactory, mockDeployment *testmocks.MockDeployment) {
 				// No setup needed
 			},
-			expectedOutput:           "Required parameter 'name' is missing",
+			expectedOutput:           "required parameter 'name' is missing",
 			expectDeploymentCreation: false,
 		},
 		{
@@ -440,7 +440,7 @@ func TestUpdateDeploymentHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockDeploymentFactory, mockDeployment *testmocks.MockDeployment) {
 				// No setup needed
 			},
-			expectedOutput:           "Parameter 'name' must be a non-empty string",
+			expectedOutput:           "parameter 'name' must be a non-empty string",
 			expectDeploymentCreation: false,
 		},
 		{
@@ -455,7 +455,7 @@ func TestUpdateDeploymentHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockDeploymentFactory, mockDeployment *testmocks.MockDeployment) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput:           "At least one field to update must be specified",
+			expectedOutput:           "at least one field to update must be specified",
 			expectDeploymentCreation: false,
 		},
 		{
@@ -695,7 +695,7 @@ func TestGetDeploymentHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockDeploymentFactory, mockDeployment *testmocks.MockDeployment) {
 				// No setup needed
 			},
-			expectedOutput:           "Required parameter 'name' is missing",
+			expectedOutput:           "required parameter 'name' is missing",
 			expectDeploymentCreation: false,
 		},
 		{
@@ -707,7 +707,7 @@ func TestGetDeploymentHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockDeploymentFactory, mockDeployment *testmocks.MockDeployment) {
 				// No setup needed
 			},
-			expectedOutput:           "Parameter 'name' must be a non-empty string",
+			expectedOutput:           "parameter 'name' must be a non-empty string",
 			expectDeploymentCreation: false,
 		},
 		{

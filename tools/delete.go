@@ -27,13 +27,13 @@ func RegisterDeleteTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	), deleteYAMLHandler(cm))
 }
 
-func deleteYAMLHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deleteYAMLHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_yaml"))
 
 		manifest, ok := request.GetArguments()["manifest"].(string)
 		if !ok || manifest == "" {
-			return mcp.NewToolResultError("Required parameter 'manifest' is missing"), nil
+			return mcp.NewToolResultError("required parameter 'manifest' is missing"), nil
 		}
 
 		del := cluster.Delete{Manifest: manifest}

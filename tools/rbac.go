@@ -46,7 +46,7 @@ func RegisterRBACTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		readOnlyAnnotation("Get service account"), nameArg, nsArg), rbacGetHandler(cm, "serviceaccount"))
 }
 
-func rbacListHandler(cm kai.ClusterManager, kind string) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func rbacListHandler(cm kai.ClusterManager, kind string) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_"+kind))
 		rbac := cluster.RBAC{Page: pageFromRequest(request)}
@@ -81,7 +81,7 @@ func rbacListHandler(cm kai.ClusterManager, kind string) func(ctx context.Contex
 	}
 }
 
-func rbacGetHandler(cm kai.ClusterManager, kind string) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func rbacGetHandler(cm kai.ClusterManager, kind string) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_"+kind))
 		name, errResult := requireName(request)

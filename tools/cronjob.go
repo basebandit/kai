@@ -200,18 +200,13 @@ func RegisterCronJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 	s.AddTool(resumeCronJobTool, resumeCronJobHandler(cm, factory))
 }
 
-func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_cronjob"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		scheduleArg, ok := request.GetArguments()["schedule"]
@@ -234,10 +229,7 @@ func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 			return mcp.NewToolResultError(errEmptyImage), nil
 		}
 
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.CronJobParams{
 			Name:      name,
@@ -317,24 +309,16 @@ func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 	}
 }
 
-func getCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_cronjob"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.CronJobParams{
 			Name:      name,
@@ -356,23 +340,11 @@ func getCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx c
 	}
 }
 
-func listCronJobsHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listCronJobsHandler(cm kai.ClusterManager, factory CronJobFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_cronjobs"))
 
-		var allNamespaces bool
-		if allNamespacesArg, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = allNamespacesArg
-		}
-
-		var namespace string
-		if !allNamespaces {
-			if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-				namespace = namespaceArg
-			} else {
-				namespace = cm.GetCurrentNamespace()
-			}
-		}
+		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
 		var labelSelector string
 		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
@@ -400,24 +372,16 @@ func listCronJobsHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx
 	}
 }
 
-func deleteCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deleteCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_cronjob"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.CronJobParams{
 			Name:      name,
@@ -439,22 +403,14 @@ func deleteCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 	}
 }
 
-func updateCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func updateCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.CronJobParams{
 			Name:      name,
@@ -493,22 +449,14 @@ func updateCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 	}
 }
 
-func suspendCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func suspendCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.CronJobParams{
 			Name:      name,
@@ -525,22 +473,14 @@ func suspendCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(c
 	}
 }
 
-func resumeCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func resumeCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.CronJobParams{
 			Name:      name,

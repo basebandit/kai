@@ -29,13 +29,13 @@ func RegisterApplyTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	), applyYAMLHandler(cm))
 }
 
-func applyYAMLHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func applyYAMLHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "apply_yaml"))
 
 		manifest, ok := request.GetArguments()["manifest"].(string)
 		if !ok || manifest == "" {
-			return mcp.NewToolResultError("Required parameter 'manifest' is missing"), nil
+			return mcp.NewToolResultError("required parameter 'manifest' is missing"), nil
 		}
 
 		apply := cluster.Apply{Manifest: manifest}

@@ -253,7 +253,7 @@ func testDeleteNamespaceHandler(t *testing.T) {
 			name:           "MissingNameAndLabels",
 			args:           map[string]interface{}{},
 			setupMock:      func(mockNS *testmocks.MockNamespace) {},
-			expectedOutput: "Either namespace name or label selector must be provided",
+			expectedOutput: "either namespace name or label selector must be provided",
 		},
 		{
 			name: "DeleteError",
@@ -399,7 +399,7 @@ func deleteNamespaceHandlerWithFactory(cm kai.ClusterManager, factory testmocks.
 		}
 
 		if params.Name == "" && len(params.Labels) == 0 {
-			return mcp.NewToolResultText("Either namespace name or label selector must be provided"), nil
+			return mcp.NewToolResultText("either namespace name or label selector must be provided"), nil
 		}
 
 		namespace := factory.NewNamespace(params)

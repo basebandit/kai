@@ -10,7 +10,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-const errMissingNode = "Required parameter 'name' (node name) is missing"
+const errMissingNode = "required parameter 'name' (node name) is missing"
 
 // RegisterNodeTools registers node management tools.
 func RegisterNodeTools(s kai.ServerInterface, cm kai.ClusterManager) {
@@ -78,7 +78,7 @@ func nodeNameFromRequest(request mcp.CallToolRequest) (string, *mcp.CallToolResu
 	return name, nil
 }
 
-func listNodesHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listNodesHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_nodes"))
 		node := cluster.Node{Page: pageFromRequest(request)}
@@ -90,7 +90,7 @@ func listNodesHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 	}
 }
 
-func getNodeHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getNodeHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_node"))
 		name, errResult := nodeNameFromRequest(request)
@@ -106,7 +106,7 @@ func getNodeHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp
 	}
 }
 
-func cordonNodeHandler(cm kai.ClusterManager, uncordon bool) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func cordonNodeHandler(cm kai.ClusterManager, uncordon bool) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, errResult := nodeNameFromRequest(request)
 		if errResult != nil {
@@ -130,7 +130,7 @@ func cordonNodeHandler(cm kai.ClusterManager, uncordon bool) func(ctx context.Co
 	}
 }
 
-func drainNodeHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func drainNodeHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "drain_node"))
 		name, errResult := nodeNameFromRequest(request)

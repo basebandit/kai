@@ -64,7 +64,7 @@ func registerPortForwardTools(s kai.ServerInterface, pf PortForwarder) {
 }
 
 // startPortForwardHandler handles the start_port_forward tool
-func startPortForwardHandler(pf PortForwarder) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func startPortForwardHandler(pf PortForwarder) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "start_port_forward"))
 
@@ -110,7 +110,7 @@ func startPortForwardHandler(pf PortForwarder) func(ctx context.Context, request
 }
 
 // stopPortForwardHandler handles the stop_port_forward tool
-func stopPortForwardHandler(pf PortForwarder) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func stopPortForwardHandler(pf PortForwarder) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "stop_port_forward"))
 
@@ -133,7 +133,7 @@ func stopPortForwardHandler(pf PortForwarder) func(ctx context.Context, request 
 }
 
 // listPortForwardsHandler handles the list_port_forwards tool
-func listPortForwardsHandler(pf PortForwarder) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listPortForwardsHandler(pf PortForwarder) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_port_forwards"))
 		sessions := pf.ListPortForwards()

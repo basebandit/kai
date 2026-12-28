@@ -66,36 +66,41 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(updateNamespaceTool, updateNamespaceHandler(cm))
 }
 
-func createNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+// namespaceWithMetadata reads the arguments that create and update share.
+func namespaceWithMetadata(request mcp.CallToolRequest) (cluster.Namespace, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return cluster.Namespace{}, err
+	}
+
+	namespace := cluster.Namespace{
+		Name: name,
+	}
+
+	if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
+		namespace.Labels = labelsArg
+	}
+
+	if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
+		namespace.Annotations = annotationsArg
+	}
+
+	return namespace, nil
+}
+
+func createNamespaceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_namespace"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cluster.Namespace{
-			Name: name,
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			namespace.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			namespace.Annotations = annotationsArg
+		namespace, err := namespaceWithMetadata(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		result, err := namespace.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create namespace",
-				slog.String("name", name),
+				slog.String("name", namespace.Name),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to create namespace: %s", err.Error())), nil
@@ -105,18 +110,13 @@ func createNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 	}
 }
 
-func getNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getNamespaceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_namespace"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		namespace := cluster.Namespace{
@@ -136,7 +136,7 @@ func getNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, reques
 	}
 }
 
-func listNamespacesHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listNamespacesHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_namespaces"))
 
@@ -160,7 +160,7 @@ func listNamespacesHandler(cm kai.ClusterManager) func(ctx context.Context, requ
 	}
 }
 
-func deleteNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deleteNamespaceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_namespace"))
 
@@ -175,7 +175,7 @@ func deleteNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 		}
 
 		if namespace.Name == "" && len(namespace.Labels) == 0 {
-			return mcp.NewToolResultError("Either namespace name or label selector must be provided"), nil
+			return mcp.NewToolResultError("either namespace name or label selector must be provided"), nil
 		}
 
 		result, err := namespace.Delete(ctx, cm)
@@ -191,28 +191,11 @@ func deleteNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 	}
 }
 
-func updateNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func updateNamespaceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cluster.Namespace{
-			Name: name,
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			namespace.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			namespace.Annotations = annotationsArg
+		namespace, err := namespaceWithMetadata(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		result, err := namespace.Update(ctx, cm)
