@@ -215,7 +215,7 @@ This sets Kai up as read-only, with a token and limited permissions:
 ```sh
 kubectl create namespace kai
 kubectl -n kai create secret generic kai-auth --from-literal=token="$(openssl rand -hex 32)"
-kubectl apply -k "https://github.com/basebandit/kai/deploy/base?ref=v1.3.1"
+kubectl apply -k "https://github.com/basebandit/kai/deploy/base?ref=v1.3.2"
 ```
 
 Only namespaces you label can connect, at `http://kai.kai:8080/mcp`:
