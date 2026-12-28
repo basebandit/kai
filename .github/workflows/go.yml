@@ -82,7 +82,43 @@ jobs:
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
 
       - name: Run integration tests
-        run: KAI_TEST_KUBECONFIG="$HOME/.kube/config" go test -tags integration -run Integration ./cluster
+        run: KAI_TEST_KUBECONFIG="$HOME/.kube/config" go test -tags integration -run Integration ./cluster ./cmd/kai
+
+  # The other systems we publish binaries for. Runners for macOS and Windows
+  # cannot run kind, so these use an API server without nodes.
+  platform:
+    name: Platform Test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS arm64, os: macos-latest, race: -race }
+          - { name: Windows amd64, os: windows-latest, race: -race }
+          - { name: Linux arm64, os: ubuntu-24.04-arm, race: -race }
+          # The race detector does not support 32-bit.
+          - { name: Linux 386, os: ubuntu-latest, goarch: "386" }
+          - { name: Windows 386, os: windows-latest, goarch: "386" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: "go.mod"
+
+      - name: Run tests
+        run: go test ${{ matrix.race }} ./...
+
+      - name: Run integration tests
+        run: .github/scripts/with-apiserver.sh go test -v -tags integration -run Integration ./cluster ./cmd/kai
 
   sonarscan:
     name: Sonarcloud Scan
