@@ -66,31 +66,41 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(updateNamespaceTool, updateNamespaceHandler(cm))
 }
 
+// namespaceWithMetadata reads the arguments that create and update share.
+func namespaceWithMetadata(request mcp.CallToolRequest) (cluster.Namespace, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return cluster.Namespace{}, err
+	}
+
+	namespace := cluster.Namespace{
+		Name: name,
+	}
+
+	if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
+		namespace.Labels = labelsArg
+	}
+
+	if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
+		namespace.Annotations = annotationsArg
+	}
+
+	return namespace, nil
+}
+
 func createNamespaceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_namespace"))
 
-		name, err := nameFromRequest(request)
+		namespace, err := namespaceWithMetadata(request)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		namespace := cluster.Namespace{
-			Name: name,
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			namespace.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			namespace.Annotations = annotationsArg
 		}
 
 		result, err := namespace.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create namespace",
-				slog.String("name", name),
+				slog.String("name", namespace.Name),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to create namespace: %s", err.Error())), nil
@@ -183,21 +193,9 @@ func deleteNamespaceHandler(cm kai.ClusterManager) toolHandler {
 
 func updateNamespaceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name, err := nameFromRequest(request)
+		namespace, err := namespaceWithMetadata(request)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		namespace := cluster.Namespace{
-			Name: name,
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			namespace.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			namespace.Annotations = annotationsArg
 		}
 
 		result, err := namespace.Update(ctx, cm)

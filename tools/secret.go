@@ -133,51 +133,61 @@ func RegisterSecretToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager
 	s.AddTool(updateSecretTool, updateSecretHandler(cm, factory))
 }
 
+// secretParamsFromRequest reads the arguments that create and update share.
+func secretParamsFromRequest(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.SecretParams, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return kai.SecretParams{}, err
+	}
+
+	namespace := namespaceFromRequest(request, cm)
+
+	params := kai.SecretParams{
+		Name:      name,
+		Namespace: namespace,
+	}
+
+	if typeArg, ok := request.GetArguments()["type"].(string); ok && typeArg != "" {
+		if err := validateSecretType(typeArg); err != nil {
+			return kai.SecretParams{}, err
+		}
+		params.Type = typeArg
+	}
+
+	if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
+		params.Data = dataArg
+	}
+
+	if stringDataArg, ok := request.GetArguments()["string_data"].(map[string]interface{}); ok {
+		params.StringData = stringDataArg
+	}
+
+	if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
+		params.Labels = labelsArg
+	}
+
+	if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
+		params.Annotations = annotationsArg
+	}
+
+	return params, nil
+}
+
 func createSecretHandler(cm kai.ClusterManager, factory SecretFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_secret"))
 
-		name, err := nameFromRequest(request)
+		params, err := secretParamsFromRequest(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params := kai.SecretParams{
-			Name:      name,
-			Namespace: namespace,
-		}
-
-		if typeArg, ok := request.GetArguments()["type"].(string); ok && typeArg != "" {
-			if err := validateSecretType(typeArg); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			params.Type = typeArg
-		}
-
-		if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
-			params.Data = dataArg
-		}
-
-		if stringDataArg, ok := request.GetArguments()["string_data"].(map[string]interface{}); ok {
-			params.StringData = stringDataArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			params.Annotations = annotationsArg
 		}
 
 		secret := factory.NewSecret(params)
 		result, err := secret.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create Secret",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to create Secret: %s", err.Error())), nil
@@ -285,47 +295,17 @@ func updateSecretHandler(cm kai.ClusterManager, factory SecretFactory) toolHandl
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "update_secret"))
 
-		name, err := nameFromRequest(request)
+		params, err := secretParamsFromRequest(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params := kai.SecretParams{
-			Name:      name,
-			Namespace: namespace,
-		}
-
-		if typeArg, ok := request.GetArguments()["type"].(string); ok && typeArg != "" {
-			if err := validateSecretType(typeArg); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			params.Type = typeArg
-		}
-
-		if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
-			params.Data = dataArg
-		}
-
-		if stringDataArg, ok := request.GetArguments()["string_data"].(map[string]interface{}); ok {
-			params.StringData = stringDataArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			params.Annotations = annotationsArg
 		}
 
 		secret := factory.NewSecret(params)
 		result, err := secret.Update(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to update Secret",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to update Secret: %s", err.Error())), nil

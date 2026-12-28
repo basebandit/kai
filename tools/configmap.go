@@ -126,44 +126,54 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 	s.AddTool(updateConfigMapTool, updateConfigMapHandler(cm, factory))
 }
 
+// configMapParamsFromRequest reads the arguments that create and update share.
+func configMapParamsFromRequest(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.ConfigMapParams, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return kai.ConfigMapParams{}, err
+	}
+
+	namespace := namespaceFromRequest(request, cm)
+
+	params := kai.ConfigMapParams{
+		Name:      name,
+		Namespace: namespace,
+	}
+
+	if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
+		params.Data = dataArg
+	}
+
+	if binaryDataArg, ok := request.GetArguments()["binary_data"].(map[string]interface{}); ok {
+		params.BinaryData = binaryDataArg
+	}
+
+	if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
+		params.Labels = labelsArg
+	}
+
+	if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
+		params.Annotations = annotationsArg
+	}
+
+	return params, nil
+}
+
 func createConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_configmap"))
 
-		name, err := nameFromRequest(request)
+		params, err := configMapParamsFromRequest(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params := kai.ConfigMapParams{
-			Name:      name,
-			Namespace: namespace,
-		}
-
-		if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
-			params.Data = dataArg
-		}
-
-		if binaryDataArg, ok := request.GetArguments()["binary_data"].(map[string]interface{}); ok {
-			params.BinaryData = binaryDataArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			params.Annotations = annotationsArg
 		}
 
 		configMap := factory.NewConfigMap(params)
 		result, err := configMap.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create ConfigMap",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to create ConfigMap: %s", err.Error())), nil
@@ -271,40 +281,17 @@ func updateConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) too
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "update_configmap"))
 
-		name, err := nameFromRequest(request)
+		params, err := configMapParamsFromRequest(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params := kai.ConfigMapParams{
-			Name:      name,
-			Namespace: namespace,
-		}
-
-		if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
-			params.Data = dataArg
-		}
-
-		if binaryDataArg, ok := request.GetArguments()["binary_data"].(map[string]interface{}); ok {
-			params.BinaryData = binaryDataArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-			params.Annotations = annotationsArg
 		}
 
 		configMap := factory.NewConfigMap(params)
 		result, err := configMap.Update(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to update ConfigMap",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to update ConfigMap: %s", err.Error())), nil
