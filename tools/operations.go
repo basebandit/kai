@@ -12,18 +12,20 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// RegisterOperationsTools registers all cluster operation tools with the server
-func RegisterOperationsTools(s kai.ServerInterface, cm kai.ClusterManager) {
-	manager, ok := cm.(*cluster.Manager)
-	if !ok {
-		return
-	}
+// PortForwarder manages port-forward sessions on the host Kai runs on.
+type PortForwarder interface {
+	StartPortForward(ctx context.Context, namespace, targetType, targetName string, localPort, remotePort int) (*cluster.PortForwardSession, error)
+	StopPortForward(sessionID string) error
+	ListPortForwards() []*cluster.PortForwardSession
+}
 
-	registerPortForwardTools(s, manager)
+// RegisterOperationsTools registers all cluster operation tools with the server
+func RegisterOperationsTools(s kai.ServerInterface, pf PortForwarder) {
+	registerPortForwardTools(s, pf)
 }
 
 // registerPortForwardTools registers port-forward-related tools
-func registerPortForwardTools(s kai.ServerInterface, manager *cluster.Manager) {
+func registerPortForwardTools(s kai.ServerInterface, pf PortForwarder) {
 	startPortForwardTool := mcp.NewTool("start_port_forward",
 		mcp.WithDescription("Start port forwarding to a pod or service. Similar to 'kubectl port-forward'"),
 		creationAnnotation("Start port forward"),
@@ -40,7 +42,7 @@ func registerPortForwardTools(s kai.ServerInterface, manager *cluster.Manager) {
 		),
 	)
 
-	s.AddTool(startPortForwardTool, startPortForwardHandler(manager))
+	s.AddTool(startPortForwardTool, startPortForwardHandler(pf))
 
 	stopPortForwardTool := mcp.NewTool("stop_port_forward",
 		mcp.WithDescription("Stop an active port forwarding session"),
@@ -51,18 +53,18 @@ func registerPortForwardTools(s kai.ServerInterface, manager *cluster.Manager) {
 		),
 	)
 
-	s.AddTool(stopPortForwardTool, stopPortForwardHandler(manager))
+	s.AddTool(stopPortForwardTool, stopPortForwardHandler(pf))
 
 	listPortForwardsTool := mcp.NewTool("list_port_forwards",
 		mcp.WithDescription("List all active port forwarding sessions"),
 		readOnlyAnnotation("List port forwards"),
 	)
 
-	s.AddTool(listPortForwardsTool, listPortForwardsHandler(manager))
+	s.AddTool(listPortForwardsTool, listPortForwardsHandler(pf))
 }
 
 // startPortForwardHandler handles the start_port_forward tool
-func startPortForwardHandler(manager *cluster.Manager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func startPortForwardHandler(pf PortForwarder) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "start_port_forward"))
 
@@ -93,7 +95,7 @@ func startPortForwardHandler(manager *cluster.Manager) func(ctx context.Context,
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		session, err := manager.StartPortForward(ctx, namespace, targetType, targetName, localPort, remotePort)
+		session, err := pf.StartPortForward(ctx, namespace, targetType, targetName, localPort, remotePort)
 		if err != nil {
 			slog.Warn("failed to start port forward",
 				slog.String("target", target),
@@ -108,7 +110,7 @@ func startPortForwardHandler(manager *cluster.Manager) func(ctx context.Context,
 }
 
 // stopPortForwardHandler handles the stop_port_forward tool
-func stopPortForwardHandler(manager *cluster.Manager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func stopPortForwardHandler(pf PortForwarder) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "stop_port_forward"))
 
@@ -117,7 +119,7 @@ func stopPortForwardHandler(manager *cluster.Manager) func(ctx context.Context, 
 			return mcp.NewToolResultError("session_id is required"), nil
 		}
 
-		err := manager.StopPortForward(sessionID)
+		err := pf.StopPortForward(sessionID)
 		if err != nil {
 			slog.Warn("failed to stop port forward",
 				slog.String("session_id", sessionID),
@@ -131,10 +133,10 @@ func stopPortForwardHandler(manager *cluster.Manager) func(ctx context.Context, 
 }
 
 // listPortForwardsHandler handles the list_port_forwards tool
-func listPortForwardsHandler(manager *cluster.Manager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listPortForwardsHandler(pf PortForwarder) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_port_forwards"))
-		sessions := manager.ListPortForwards()
+		sessions := pf.ListPortForwards()
 		result := formatPortForwardList(sessions)
 		return mcp.NewToolResultText(result), nil
 	}

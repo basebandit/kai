@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/httpstream"
 	"k8s.io/client-go/kubernetes"
+	corev1client "k8s.io/client-go/kubernetes/typed/core/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/transport/spdy"
@@ -228,17 +228,32 @@ func runningPodForService(ctx context.Context, client kubernetes.Interface, name
 	return "", fmt.Errorf("no running pods found for service %q", name)
 }
 
+// portForwardDialer tunnels over WebSocket, which proxies and load balancers
+// handle better, and falls back to SPDY for API servers that lack it.
 func portForwardDialer(config *rest.Config, namespace, podName string) (httpstream.Dialer, error) {
-	reqURL, err := url.Parse(fmt.Sprintf("%s/api/v1/namespaces/%s/pods/%s/portforward",
-		config.Host, namespace, podName))
+	client, err := rest.HTTPClientFor(config)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse URL: %w", err)
+		return nil, fmt.Errorf("failed to create HTTP client: %w", err)
+	}
+	restClient, err := corev1client.NewForConfigAndClient(config, client)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create REST client: %w", err)
+	}
+	reqURL := restClient.RESTClient().Post().
+		Resource("pods").Namespace(namespace).Name(podName).SubResource("portforward").URL()
+
+	webSocketDialer, err := portforward.NewSPDYOverWebsocketDialer(reqURL, config)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create WebSocket dialer: %w", err)
 	}
 
 	transport, upgrader, err := spdy.RoundTripperFor(config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create round tripper: %w", err)
 	}
+	spdyDialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, reqURL)
 
-	return spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, reqURL), nil
+	return portforward.NewFallbackDialer(webSocketDialer, spdyDialer, func(err error) bool {
+		return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
+	}), nil
 }

@@ -1,10 +1,15 @@
 package tools
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/basebandit/kai/cluster"
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseTarget(t *testing.T) {
@@ -281,4 +286,72 @@ func TestFormatPortForwardList(t *testing.T) {
 	assert.Contains(t, result, "service/my-service")
 	assert.Contains(t, result, "8080:80")
 	assert.Contains(t, result, "3000:80")
+}
+
+// fakeForwarder records the last request and returns err.
+type fakeForwarder struct {
+	session *cluster.PortForwardSession
+	err     error
+}
+
+func (f *fakeForwarder) StartPortForward(_ context.Context, namespace, targetType, targetName string, localPort, remotePort int) (*cluster.PortForwardSession, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	f.session = &cluster.PortForwardSession{
+		ID: "pf-1", Namespace: namespace, TargetType: targetType, Target: targetName,
+		PodName: "web-0", LocalPort: localPort, RemotePort: remotePort,
+	}
+	return f.session, nil
+}
+
+func (f *fakeForwarder) StopPortForward(string) error { return f.err }
+
+func (f *fakeForwarder) ListPortForwards() []*cluster.PortForwardSession {
+	if f.session == nil {
+		return nil
+	}
+	return []*cluster.PortForwardSession{f.session}
+}
+
+func TestPortForwardTools(t *testing.T) {
+	pf := &fakeForwarder{}
+	r := toolRecorder{handlers: map[string]server.ToolHandlerFunc{}}
+	RegisterOperationsTools(r, pf)
+	run := func(tool string, args map[string]any) (string, bool) {
+		req := mcp.CallToolRequest{}
+		req.Params.Arguments = args
+		result, err := r.handlers[tool](t.Context(), req)
+		require.NoError(t, err)
+		text, ok := result.Content[0].(mcp.TextContent)
+		require.True(t, ok)
+		return text.Text, result.IsError
+	}
+
+	text, isError := run("start_port_forward", map[string]any{"target": "svc/web", "ports": "8080:80", "namespace": "apps"})
+	assert.False(t, isError, text)
+	assert.Contains(t, text, "localhost:8080 -> 80")
+	assert.Equal(t, "service", pf.session.TargetType)
+	assert.Equal(t, "apps", pf.session.Namespace)
+
+	text, isError = run("list_port_forwards", nil)
+	assert.False(t, isError)
+	assert.Contains(t, text, "pf-1")
+
+	_, isError = run("stop_port_forward", map[string]any{"session_id": "pf-1"})
+	assert.False(t, isError)
+
+	pf.err = errors.New("refused")
+	for tool, args := range map[string][]map[string]any{
+		"start_port_forward": {
+			{}, {"target": "pod/web"}, {"target": "web", "ports": "80"}, {"target": "pod/web", "ports": "x"},
+			{"target": "pod/web", "ports": "80"},
+		},
+		"stop_port_forward": {{}, {"session_id": "pf-1"}},
+	} {
+		for _, a := range args {
+			text, isError := run(tool, a)
+			assert.True(t, isError, "%s %v: %s", tool, a, text)
+		}
+	}
 }

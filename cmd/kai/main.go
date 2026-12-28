@@ -118,6 +118,12 @@ func main() {
 	}
 
 	// Create and configure server
+	disabledTools := splitList(disableTools)
+	if inCluster {
+		// These listen on localhost, which inside a pod nobody else can reach.
+		disabledTools = append(disabledTools, "start_port_forward", "stop_port_forward", "list_port_forwards")
+	}
+
 	serverOpts := []kai.ServerOption{
 		kai.WithVersion(version),
 		kai.WithRequestTimeout(requestTimeout),
@@ -128,7 +134,7 @@ func main() {
 		kai.WithReadinessCheck(cm.Ping),
 		kai.WithReadOnly(readOnly),
 		kai.WithEnabledTools(splitList(enableTools)...),
-		kai.WithDisabledTools(splitList(disableTools)...),
+		kai.WithDisabledTools(disabledTools...),
 	}
 
 	if tlsCert != "" || tlsKey != "" {
