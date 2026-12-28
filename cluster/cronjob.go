@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -79,89 +80,35 @@ func (c *CronJob) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 		return result, err
 	}
 
-	restartPolicy := corev1.RestartPolicyOnFailure
-	if c.RestartPolicy != "" {
-		restartPolicy = corev1.RestartPolicy(c.RestartPolicy)
+	labels := convertToStringMap(c.Labels)
+	container := corev1.Container{
+		Name:            c.Name,
+		Image:           c.Image,
+		Command:         convertToStringSlice(c.Command),
+		Args:            convertToStringSlice(c.Args),
+		Env:             convertToEnvVars(c.Env),
+		ImagePullPolicy: corev1.PullPolicy(c.ImagePullPolicy),
 	}
-
-	podSpec := corev1.PodSpec{
-		RestartPolicy: restartPolicy,
-		Containers: []corev1.Container{
-			{
-				Name:  c.Name,
-				Image: c.Image,
-			},
-		},
-	}
-
-	if len(c.Command) > 0 {
-		podSpec.Containers[0].Command = convertToStringSlice(c.Command)
-	}
-
-	if len(c.Args) > 0 {
-		podSpec.Containers[0].Args = convertToStringSlice(c.Args)
-	}
-
-	if c.Env != nil {
-		podSpec.Containers[0].Env = convertToEnvVars(c.Env)
-	}
-
-	if c.ImagePullPolicy != "" {
-		podSpec.Containers[0].ImagePullPolicy = corev1.PullPolicy(c.ImagePullPolicy)
-	}
-
-	if len(c.ImagePullSecrets) > 0 {
-		podSpec.ImagePullSecrets = convertToLocalObjectReferences(c.ImagePullSecrets)
-	}
-
 	cronJob := &batchv1.CronJob{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      c.Name,
-			Namespace: c.Namespace,
-		},
+		ObjectMeta: metav1.ObjectMeta{Name: c.Name, Namespace: c.Namespace, Labels: labels},
 		Spec: batchv1.CronJobSpec{
-			Schedule: c.Schedule,
+			Schedule:                   c.Schedule,
+			ConcurrencyPolicy:          batchv1.ConcurrencyPolicy(c.ConcurrencyPolicy),
+			Suspend:                    c.Suspend,
+			SuccessfulJobsHistoryLimit: c.SuccessfulJobsHistoryLimit,
+			FailedJobsHistoryLimit:     c.FailedJobsHistoryLimit,
+			StartingDeadlineSeconds:    c.StartingDeadlineSeconds,
 			JobTemplate: batchv1.JobTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: labels},
 				Spec: batchv1.JobSpec{
+					BackoffLimit: c.BackoffLimit,
 					Template: corev1.PodTemplateSpec{
-						Spec: podSpec,
+						ObjectMeta: metav1.ObjectMeta{Labels: labels},
+						Spec:       batchPodSpec(container, cmp.Or(corev1.RestartPolicy(c.RestartPolicy), corev1.RestartPolicyOnFailure), c.ImagePullSecrets),
 					},
 				},
 			},
 		},
-	}
-
-	if c.Labels != nil {
-		labels := convertToStringMap(c.Labels)
-		if len(labels) > 0 {
-			cronJob.ObjectMeta.Labels = labels
-			cronJob.Spec.JobTemplate.ObjectMeta.Labels = labels
-			cronJob.Spec.JobTemplate.Spec.Template.ObjectMeta.Labels = labels
-		}
-	}
-
-	if c.ConcurrencyPolicy != "" {
-		cronJob.Spec.ConcurrencyPolicy = batchv1.ConcurrencyPolicy(c.ConcurrencyPolicy)
-	}
-
-	if c.Suspend != nil {
-		cronJob.Spec.Suspend = c.Suspend
-	}
-
-	if c.SuccessfulJobsHistoryLimit != nil {
-		cronJob.Spec.SuccessfulJobsHistoryLimit = c.SuccessfulJobsHistoryLimit
-	}
-
-	if c.FailedJobsHistoryLimit != nil {
-		cronJob.Spec.FailedJobsHistoryLimit = c.FailedJobsHistoryLimit
-	}
-
-	if c.StartingDeadlineSeconds != nil {
-		cronJob.Spec.StartingDeadlineSeconds = c.StartingDeadlineSeconds
-	}
-
-	if c.BackoffLimit != nil {
-		cronJob.Spec.JobTemplate.Spec.BackoffLimit = c.BackoffLimit
 	}
 
 	createdCronJob, err := client.BatchV1().CronJobs(c.Namespace).Create(timeoutCtx, cronJob, metav1.CreateOptions{})

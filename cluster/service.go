@@ -5,7 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/basebandit/kai"
@@ -45,116 +46,88 @@ type ServicePort struct {
 
 // Create creates a new service in the cluster
 func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, error) {
-	var result string
-
 	client, err := cm.GetCurrentClient()
 	if err != nil {
-		return result, fmt.Errorf("error getting client: %w", err)
+		return "", fmt.Errorf("error getting client: %w", err)
 	}
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	err = checkNamespace(timeoutCtx, client, s.Namespace)
+	if err := checkNamespace(timeoutCtx, client, s.Namespace); err != nil {
+		return "", err
+	}
+
+	service, err := s.build()
 	if err != nil {
-		return result, err
+		return "", err
+	}
+	created, err := client.CoreV1().Services(s.Namespace).Create(timeoutCtx, service, metav1.CreateOptions{})
+	if err != nil {
+		return "", fmt.Errorf("failed to create service: %w", err)
 	}
 
+	result := fmt.Sprintf("Service %q created successfully in namespace %q (Type: %s)", created.Name, created.Namespace, created.Spec.Type)
+	if len(created.Spec.Ports) > 0 {
+		result += "\nPorts:"
+		for _, port := range created.Spec.Ports {
+			result += "\n- " + formatCreatedPort(port)
+		}
+	}
+	if created.Spec.ClusterIP != "" && created.Spec.ClusterIP != corev1.ClusterIPNone {
+		result += fmt.Sprintf("\nClusterIP: %s", created.Spec.ClusterIP)
+	}
+	return result, nil
+}
+
+func formatCreatedPort(port corev1.ServicePort) string {
+	result := fmt.Sprint(port.Port)
+	if port.Name != "" {
+		result += fmt.Sprintf(" (%s)", port.Name)
+	}
+	result += fmt.Sprintf(" → %s", port.TargetPort.String())
+	if port.NodePort > 0 {
+		result += fmt.Sprintf(" (NodePort: %d)", port.NodePort)
+	}
+	return result + fmt.Sprintf(" [%s]", port.Protocol)
+}
+
+// build turns the parameters into a service, and refuses invalid ones.
+func (s *Service) build() (*corev1.Service, error) {
 	if err := s.validate(); err != nil {
-		return result, err
+		return nil, err
 	}
-
-	labels := convertToStringMap(s.Labels)
-	selector := convertToStringMap(s.Selector)
 
 	service := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      s.Name,
-			Namespace: s.Namespace,
-			Labels:    labels,
-		},
+		ObjectMeta: metav1.ObjectMeta{Name: s.Name, Namespace: s.Namespace, Labels: convertToStringMap(s.Labels)},
 		Spec: corev1.ServiceSpec{
-			Selector: selector,
+			Type:        corev1.ServiceType(s.Type),
+			Selector:    convertToStringMap(s.Selector),
+			ClusterIP:   s.ClusterIP,
+			ExternalIPs: s.ExternalIPs,
 		},
 	}
-
-	if s.Type != "" {
-		serviceType, err := toServiceType(s.Type)
-		if err != nil {
-			return result, err
-		}
-		service.Spec.Type = serviceType
-	}
-
-	if s.ClusterIP != "" {
-		service.Spec.ClusterIP = s.ClusterIP
-	}
-
-	if s.Type == "ExternalName" && s.ExternalName != "" {
+	if service.Spec.Type == corev1.ServiceTypeExternalName {
 		service.Spec.ExternalName = s.ExternalName
 	}
-
-	if len(s.ExternalIPs) > 0 {
-		service.Spec.ExternalIPs = s.ExternalIPs
-	}
-
 	if s.SessionAffinity != "" {
 		affinity, err := toAffinity(s.SessionAffinity)
 		if err != nil {
-			return result, err
+			return nil, err
 		}
 		service.Spec.SessionAffinity = affinity
 	}
 
-	if len(s.Ports) > 0 {
-		nodePortAllowed := service.Spec.Type == corev1.ServiceTypeNodePort || service.Spec.Type == corev1.ServiceTypeLoadBalancer
-		for _, port := range s.Ports {
-			if port.NodePort != 0 && !nodePortAllowed {
-				return result, fmt.Errorf("nodePort can only be specified for NodePort or LoadBalancer service types")
-			}
-			servicePort, err := toServicePort(port)
-			if err != nil {
-				return result, err
-			}
-			service.Spec.Ports = append(service.Spec.Ports, servicePort)
-		}
-	} else {
-		return result, errors.New("at least one port must be specified")
+	if len(s.Ports) == 0 {
+		return nil, errors.New("at least one port must be specified")
 	}
-
-	createdService, err := client.CoreV1().Services(s.Namespace).Create(timeoutCtx, service, metav1.CreateOptions{})
-	if err != nil {
-		return result, fmt.Errorf("failed to create service: %w", err)
-	}
-
-	result = fmt.Sprintf("Service %q created successfully in namespace %q", createdService.Name, createdService.Namespace)
-	result += fmt.Sprintf(" (Type: %s)", createdService.Spec.Type)
-
-	if len(createdService.Spec.Ports) > 0 {
-		result += "\nPorts:"
-		for _, port := range createdService.Spec.Ports {
-			portInfo := fmt.Sprintf("\n- %d", port.Port)
-			if port.Name != "" {
-				portInfo += fmt.Sprintf(" (%s)", port.Name)
-			}
-
-			targetPort := port.TargetPort.String()
-			portInfo += fmt.Sprintf(" → %s", targetPort)
-
-			if port.NodePort > 0 {
-				portInfo += fmt.Sprintf(" (NodePort: %d)", port.NodePort)
-			}
-
-			portInfo += fmt.Sprintf(" [%s]", port.Protocol)
-			result += portInfo
+	nodePortAllowed := service.Spec.Type == corev1.ServiceTypeNodePort || service.Spec.Type == corev1.ServiceTypeLoadBalancer
+	for _, port := range s.Ports {
+		if port.NodePort != 0 && !nodePortAllowed {
+			return nil, errors.New("nodePort can only be specified for NodePort or LoadBalancer service types")
 		}
 	}
-
-	if createdService.Spec.ClusterIP != "" && createdService.Spec.ClusterIP != "None" {
-		result += fmt.Sprintf("\nClusterIP: %s", createdService.Spec.ClusterIP)
-	}
-
-	return result, nil
+	return service, s.applyPorts(service)
 }
 
 // Get retrieves information about a specific service
@@ -292,44 +265,37 @@ func (s *Service) validate() error {
 	if s.Name == "" {
 		return errors.New("service name is required")
 	}
-
 	if s.Namespace == "" {
 		return errors.New("namespace is required")
 	}
-
 	if s.Type != "" {
-		validTypes := map[string]bool{
-			"ClusterIP":    true,
-			"NodePort":     true,
-			"LoadBalancer": true,
-			"ExternalName": true,
-		}
-		if !validTypes[s.Type] {
-			return fmt.Errorf("invalid service type: %s", s.Type)
+		if _, err := toServiceType(s.Type); err != nil {
+			return err
 		}
 	}
-
 	for i, port := range s.Ports {
-		if port.Port <= 0 {
-			return fmt.Errorf("port %d: port number must be positive", i)
-		}
-
-		if port.Protocol != "" {
-			protocol := strings.ToUpper(port.Protocol)
-			if protocol != "TCP" && protocol != "UDP" && protocol != "SCTP" {
-				return fmt.Errorf("port %d: invalid protocol: %s", i, port.Protocol)
-			}
-		}
-
-		if port.NodePort < 0 {
-			return fmt.Errorf("port %d: nodePort must be non-negative", i)
+		if err := port.validate(); err != nil {
+			return fmt.Errorf("port %d: %w", i, err)
 		}
 	}
-
 	if s.Type == "ExternalName" && s.ExternalName == "" {
 		return errors.New("externalName must be specified for ExternalName service type")
 	}
+	return nil
+}
 
+func (p ServicePort) validate() error {
+	if p.Port <= 0 {
+		return errors.New("port number must be positive")
+	}
+	if p.Protocol != "" {
+		if _, ok := parseProtocol(p.Protocol); !ok {
+			return fmt.Errorf("invalid protocol: %s", p.Protocol)
+		}
+	}
+	if p.NodePort < 0 {
+		return errors.New("nodePort must be non-negative")
+	}
 	return nil
 }
 
@@ -453,8 +419,8 @@ func patchService(service *corev1.Service, patch map[string]interface{}) error {
 	if len(patch) == 0 {
 		return errors.New("patch is empty")
 	}
-	for field, value := range patch {
-		if err := patchServiceField(service, field, value); err != nil {
+	for _, field := range slices.Sorted(maps.Keys(patch)) {
+		if err := patchServiceField(service, field, patch[field]); err != nil {
 			return err
 		}
 	}
@@ -486,23 +452,31 @@ func patchServiceField(service *corev1.Service, field string, value interface{})
 		}
 		service.Spec.Type = serviceType
 	case "externalIPs":
-		items, ok := value.([]interface{})
-		if !ok {
-			return errors.New("externalIPs must be an array")
-		}
-		ips := make([]string, 0, len(items))
-		for _, item := range items {
-			ip, ok := item.(string)
-			if !ok {
-				return errors.New("externalIPs must hold strings")
-			}
-			ips = append(ips, ip)
+		ips, err := parseExternalIPs(value)
+		if err != nil {
+			return err
 		}
 		service.Spec.ExternalIPs = ips
 	default:
 		return fmt.Errorf("cannot patch %q: use labels, selector, type or externalIPs at the top level, or update_service for other fields", field)
 	}
 	return nil
+}
+
+func parseExternalIPs(value interface{}) ([]string, error) {
+	items, ok := value.([]interface{})
+	if !ok {
+		return nil, errors.New("externalIPs must be an array")
+	}
+	ips := make([]string, 0, len(items))
+	for _, item := range items {
+		ip, ok := item.(string)
+		if !ok {
+			return nil, errors.New("externalIPs must hold strings")
+		}
+		ips = append(ips, ip)
+	}
+	return ips, nil
 }
 
 func toServiceType(name string) (corev1.ServiceType, error) {

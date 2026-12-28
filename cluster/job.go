@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -32,6 +33,15 @@ type Job struct {
 
 	// Page selects which part of a List to return.
 	Page kai.Page
+}
+
+// batchPodSpec is the pod that a Job or a CronJob runs.
+func batchPodSpec(container corev1.Container, restartPolicy corev1.RestartPolicy, pullSecrets []interface{}) corev1.PodSpec {
+	return corev1.PodSpec{
+		RestartPolicy:    restartPolicy,
+		Containers:       []corev1.Container{container},
+		ImagePullSecrets: convertToLocalObjectReferences(pullSecrets),
+	}
 }
 
 // Create creates a new Job in the specified namespace.
@@ -75,71 +85,26 @@ func (j *Job) Create(ctx context.Context, cm kai.ClusterManager) (string, error)
 		return result, err
 	}
 
-	restartPolicy := corev1.RestartPolicyNever
-	if j.RestartPolicy != "" {
-		restartPolicy = corev1.RestartPolicy(j.RestartPolicy)
+	labels := convertToStringMap(j.Labels)
+	container := corev1.Container{
+		Name:            j.Name,
+		Image:           j.Image,
+		Command:         convertToStringSlice(j.Command),
+		Args:            convertToStringSlice(j.Args),
+		Env:             convertToEnvVars(j.Env),
+		ImagePullPolicy: corev1.PullPolicy(j.ImagePullPolicy),
 	}
-
-	podSpec := corev1.PodSpec{
-		RestartPolicy: restartPolicy,
-		Containers: []corev1.Container{
-			{
-				Name:  j.Name,
-				Image: j.Image,
-			},
-		},
-	}
-
-	if len(j.Command) > 0 {
-		podSpec.Containers[0].Command = convertToStringSlice(j.Command)
-	}
-
-	if len(j.Args) > 0 {
-		podSpec.Containers[0].Args = convertToStringSlice(j.Args)
-	}
-
-	if j.Env != nil {
-		podSpec.Containers[0].Env = convertToEnvVars(j.Env)
-	}
-
-	if j.ImagePullPolicy != "" {
-		podSpec.Containers[0].ImagePullPolicy = corev1.PullPolicy(j.ImagePullPolicy)
-	}
-
-	if len(j.ImagePullSecrets) > 0 {
-		podSpec.ImagePullSecrets = convertToLocalObjectReferences(j.ImagePullSecrets)
-	}
-
 	job := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      j.Name,
-			Namespace: j.Namespace,
-		},
+		ObjectMeta: metav1.ObjectMeta{Name: j.Name, Namespace: j.Namespace, Labels: labels},
 		Spec: batchv1.JobSpec{
+			BackoffLimit: j.BackoffLimit,
+			Completions:  j.Completions,
+			Parallelism:  j.Parallelism,
 			Template: corev1.PodTemplateSpec{
-				Spec: podSpec,
+				ObjectMeta: metav1.ObjectMeta{Labels: labels},
+				Spec:       batchPodSpec(container, cmp.Or(corev1.RestartPolicy(j.RestartPolicy), corev1.RestartPolicyNever), j.ImagePullSecrets),
 			},
 		},
-	}
-
-	if j.Labels != nil {
-		labels := convertToStringMap(j.Labels)
-		if len(labels) > 0 {
-			job.ObjectMeta.Labels = labels
-			job.Spec.Template.ObjectMeta.Labels = labels
-		}
-	}
-
-	if j.BackoffLimit != nil {
-		job.Spec.BackoffLimit = j.BackoffLimit
-	}
-
-	if j.Completions != nil {
-		job.Spec.Completions = j.Completions
-	}
-
-	if j.Parallelism != nil {
-		job.Spec.Parallelism = j.Parallelism
 	}
 
 	createdJob, err := client.BatchV1().Jobs(j.Namespace).Create(timeoutCtx, job, metav1.CreateOptions{})
