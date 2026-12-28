@@ -41,6 +41,9 @@ type Manager struct {
 	currentNamespace string
 
 	requestTimeout time.Duration
+	userAgent      string
+	qps            float32
+	burst          int
 	guard          guard
 
 	// pfMu guards the port-forward fields.
@@ -147,6 +150,23 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 	)
 
 	return nil
+}
+
+// WithUserAgent sets the client name that API server audit logs record.
+func WithUserAgent(userAgent string) Option {
+	return func(cm *Manager) {
+		cm.userAgent = userAgent
+	}
+}
+
+// WithRateLimit caps the requests per second sent to each cluster, with bursts
+// of up to burst. client-go's defaults (5 and 10) suit a single controller, not
+// a server that several agents share.
+func WithRateLimit(qps float32, burst int) Option {
+	return func(cm *Manager) {
+		cm.qps = qps
+		cm.burst = burst
+	}
 }
 
 // LoadKubeConfig loads the kubeconfig at path into the manager. An empty path
@@ -579,6 +599,15 @@ func (cm *Manager) createClients(rules *clientcmd.ClientConfigLoadingRules, sour
 // the typed and dynamic clients from it.
 func (cm *Manager) clientsForConfig(config *rest.Config) (*contextClients, error) {
 	config.Timeout = cm.requestTimeout
+	if cm.userAgent != "" {
+		config.UserAgent = cm.userAgent
+	}
+	if cm.qps > 0 {
+		config.QPS = cm.qps
+	}
+	if cm.burst > 0 {
+		config.Burst = cm.burst
+	}
 	cm.guard.wrap(config)
 
 	clientset, err := kubernetes.NewForConfig(config)

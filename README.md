@@ -86,6 +86,8 @@ Options:
   -namespaces string        Comma-separated namespaces Kai may access
   -auth-token string        Bearer token required on HTTP MCP endpoints (or KAI_AUTH_TOKEN)
   -allowed-origins string   Comma-separated browser origins allowed on HTTP MCP endpoints
+  -kube-qps float           Sustained requests per second to each API server (default 50)
+  -kube-burst int           Burst of requests to each API server (default 100)
   -request-timeout duration Timeout for Kubernetes API requests (default 30s)
   -metrics                  Expose Prometheus metrics at /metrics (default true)
   -metrics-addr string      Serve /metrics on a separate address, not the MCP listener
