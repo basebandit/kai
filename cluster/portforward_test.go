@@ -136,3 +136,36 @@ func TestPortForwardTargetErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestPortForwardPicksUsablePod(t *testing.T) {
+	labels := map[string]string{"app": "web"}
+	service := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: testNamespace},
+		Spec:       corev1.ServiceSpec{Selector: labels},
+	}
+	pod := func(name string, ready corev1.ConditionStatus) *corev1.Pod {
+		return &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNamespace, Labels: labels},
+			Status: corev1.PodStatus{
+				Phase:      corev1.PodRunning,
+				Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: ready}},
+			},
+		}
+	}
+	terminating := pod("a-terminating", corev1.ConditionTrue)
+	now := metav1.Now()
+	terminating.DeletionTimestamp, terminating.Finalizers = &now, []string{"test/keep"}
+	starting := pod("b-starting", corev1.ConditionFalse)
+
+	client := fake.NewClientset(service, terminating, starting, pod("c-ready", corev1.ConditionTrue))
+	got, err := runningPodForService(t.Context(), client, testNamespace, "web")
+	require.NoError(t, err)
+	assert.Equal(t, "c-ready", got)
+
+	got, err = runningPodForService(t.Context(), fake.NewClientset(service, terminating, starting), testNamespace, "web")
+	require.NoError(t, err)
+	assert.Equal(t, "b-starting", got, "a running pod will do when none is ready")
+
+	_, err = runningPodForService(t.Context(), fake.NewClientset(service, terminating), testNamespace, "web")
+	assert.Error(t, err)
+}
