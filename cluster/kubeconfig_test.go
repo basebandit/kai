@@ -78,7 +78,7 @@ func TestPing(t *testing.T) {
 	srv, _ := newCountingAPIServer(t)
 	cm := New()
 	require.Error(t, cm.Ping(t.Context()), "no context loaded")
-	require.NoError(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "a", srv.URL, "a")))
+	require.NoError(t, cm.LoadKubeConfig("local", writeContextFile(t, "a", srv.URL, "a")))
 	require.NoError(t, cm.Ping(t.Context()))
 	srv.Close()
 	assert.Error(t, cm.Ping(t.Context()))
