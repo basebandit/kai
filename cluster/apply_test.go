@@ -225,3 +225,43 @@ func TestApplyReportsPartialFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "set force")
 	assert.True(t, apierrors.IsConflict(err))
 }
+
+func TestCurrentRESTMapper(t *testing.T) {
+	cm := New()
+	_, err := cm.GetCurrentRESTMapper()
+	require.ErrorContains(t, err, "switch_context")
+
+	srv, _ := newCountingAPIServer(t)
+	require.NoError(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "good", srv.URL)))
+	mapper, err := cm.GetCurrentRESTMapper()
+	require.NoError(t, err)
+	assert.NotNil(t, mapper)
+}
+
+func TestManifestFailuresNameTheObject(t *testing.T) {
+	dyn := testmocks.NewDynamicClient(applyListKinds)
+	for _, verb := range []string{"patch", "delete"} {
+		dyn.PrependReactor(verb, "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, "cm1", errors.New("no"))
+		})
+	}
+	disc := fake.NewClientset()
+	disc.Resources = applyDiscovery()
+	cm := testmocks.NewMockClusterManager()
+	cm.On("GetCurrentNamespace").Return(defaultNamespace).Maybe()
+	cm.On("GetCurrentDynamicClient").Return(dyn, nil)
+	cm.On("GetCurrentRESTMapper").Return(testmocks.NewRESTMapper(disc.Discovery()), nil)
+
+	const manifest = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: cm1, namespace: default}\n---\n" +
+		"apiVersion: example.com/v1\nkind: Unknown\nmetadata: {name: u1}\n"
+
+	_, err := (&Apply{Manifest: manifest}).Run(t.Context(), cm)
+	require.ErrorContains(t, err, "Applied 0 of 2")
+	require.ErrorContains(t, err, "failed to apply ConfigMap default/cm1")
+	require.ErrorContains(t, err, "unable to resolve example.com/v1/Unknown")
+	assert.True(t, apierrors.IsForbidden(err), "the cause stays reachable")
+
+	_, err = (&Delete{Manifest: manifest}).Run(t.Context(), cm)
+	require.ErrorContains(t, err, "Deleted 0 of 2")
+	require.ErrorContains(t, err, "failed to delete ConfigMap default/cm1")
+}
