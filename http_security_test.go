@@ -95,3 +95,31 @@ func TestIsLoopback(t *testing.T) {
 		assert.Equal(t, want, isLoopback(addr), addr)
 	}
 }
+
+func TestOriginsWithoutAllowlist(t *testing.T) {
+	origins := map[string]int{
+		"":                          http.StatusOK,
+		"http://localhost:6274":     http.StatusOK,
+		"http://127.0.0.1:3000":     http.StatusOK,
+		"http://[::1]:3000":         http.StatusOK,
+		"https://evil.example":      http.StatusForbidden,
+		"http://localhost.evil.com": http.StatusForbidden,
+		"http://10.0.0.5:8080":      http.StatusForbidden,
+		"null":                      http.StatusForbidden,
+		"://bad":                    http.StatusForbidden,
+	}
+	s := NewServer()
+	base, _ := startServer(t, s.ServeStreamableHTTP)
+	defer func() { _ = s.Shutdown(context.Background()) }()
+	for origin, want := range origins {
+		got := call(t, http.MethodPost, base+"/mcp", map[string]string{"Origin": origin}).StatusCode
+		assert.Equal(t, want, got, "Origin %q", origin)
+	}
+
+	sse := NewServer()
+	base, _ = startServer(t, sse.ServeSSE)
+	defer func() { _ = sse.Shutdown(context.Background()) }()
+	evil := map[string]string{"Origin": "https://evil.example"}
+	assert.Equal(t, http.StatusForbidden, call(t, http.MethodGet, base+"/sse", evil).StatusCode)
+	assert.Equal(t, http.StatusForbidden, call(t, http.MethodPost, base+"/message", evil).StatusCode)
+}
