@@ -331,16 +331,12 @@ func (d *Deployment) applyTo(deployment *appsv1.Deployment) error {
 	return nil
 }
 
-// applyLabels sets the labels on the deployment and its pods. The selector only
-// gains labels, because changing an existing one is not allowed.
+// applyLabels sets the labels on the deployment and its pods. The selector stays,
+// because the API server refuses to change it.
 func (d *Deployment) applyLabels(deployment *appsv1.Deployment) {
 	labels := convertToStringMap(d.Labels)
 	mergeLabels(&deployment.Labels, labels)
 	mergeLabels(&deployment.Spec.Template.Labels, labels)
-
-	selector := maps.Clone(labels)
-	maps.Copy(selector, deployment.Spec.Selector.MatchLabels)
-	deployment.Spec.Selector.MatchLabels = selector
 }
 
 // applyToContainer updates the first container.

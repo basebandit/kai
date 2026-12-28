@@ -54,7 +54,7 @@ func TestDeploymentUpdateContainer(t *testing.T) {
 	assert.Equal(t, []corev1.ContainerPort{{ContainerPort: 80}, {ContainerPort: 53, Protocol: corev1.ProtocolUDP}}, container.Ports)
 	assert.Empty(t, container.ImagePullPolicy, "an unknown policy is ignored")
 	assert.Equal(t, map[string]string{"app": "other", "tier": "1"}, got.Spec.Template.Labels)
-	assert.Equal(t, map[string]string{"app": "web", "tier": "1"}, got.Spec.Selector.MatchLabels, "existing selector labels stay")
+	assert.Equal(t, map[string]string{"app": "web"}, got.Spec.Selector.MatchLabels, "the API server refuses selector changes")
 
 	for field, d := range map[string]*Deployment{
 		"image":                 {Image: "nginx"},
