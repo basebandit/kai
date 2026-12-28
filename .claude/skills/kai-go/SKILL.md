@@ -7,7 +7,7 @@ description: Go conventions for Kai. Use when adding or changing an MCP tool, a 
 
 ## Add a tool
 
-1. **Operator** in `cluster/<resource>.go`: a struct with the identifying fields and a method that takes `(ctx, cm kai.ClusterManager)` and returns `(string, error)`. Read-modify-write goes through `retryOnConflict`; lists go through `pageOptions` and `moreResults`.
+1. **Operator** in `cluster/<resource>.go`: a struct with the identifying fields and a method that takes `(ctx, cm kai.ClusterManager)` and returns `(string, error)`. `kai-kubernetes` covers how it reads and writes.
 2. **Handler** in `tools/<resource>.go`: read arguments with a checked type assertion (`v, ok := args["x"].(string)`), call the operator, wrap the result.
 3. **Declaration** in the `Register…Tools` function, with one annotation helper from `tools/annotations.go`. The annotation is functional: `--read-only` registers only tools marked read-only.
 4. **Registration** of a new `Register…Tools` function in `registerAllTools` in `cmd/kai/main.go`.
