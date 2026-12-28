@@ -8,6 +8,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/util/retry"
 )
 
 // isTransient reports whether repeating a read could succeed. Everything else,
@@ -35,4 +36,16 @@ func checkNamespace(ctx context.Context, client kubernetes.Interface, name strin
 	default:
 		return fmt.Errorf("failed to check namespace %q: %w", name, err)
 	}
+}
+
+// retryOnConflict runs a read-modify-write again when the object changed between
+// the read and the write. do must read the object afresh and wrap API errors.
+func retryOnConflict(do func() (string, error)) (string, error) {
+	var result string
+	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		var err error
+		result, err = do()
+		return err
+	})
+	return result, err
 }

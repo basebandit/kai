@@ -322,12 +322,6 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 	}
 
 	if s.Name != "" {
-		// Check if the service exists first
-		_, err = client.CoreV1().Services(s.Namespace).Get(timeoutCtx, s.Name, metav1.GetOptions{})
-		if err != nil {
-			return result, fmt.Errorf("failed to find service %q in namespace %q: %w", s.Name, s.Namespace, err)
-		}
-
 		// Delete the specific service
 		deleteOptions := metav1.DeleteOptions{}
 		err = client.CoreV1().Services(s.Namespace).Delete(timeoutCtx, s.Name, deleteOptions)
@@ -450,6 +444,10 @@ func (s *Service) validate() error {
 
 // Update updates an existing service in the cluster
 func (s *Service) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return s.tryUpdate(ctx, cm) })
+}
+
+func (s *Service) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -574,6 +572,10 @@ func (s *Service) Update(ctx context.Context, cm kai.ClusterManager) (string, er
 
 // Patch applies a partial update to an existing service
 func (s *Service) Patch(ctx context.Context, cm kai.ClusterManager, patchData map[string]interface{}) (string, error) {
+	return retryOnConflict(func() (string, error) { return s.tryPatch(ctx, cm, patchData) })
+}
+
+func (s *Service) tryPatch(ctx context.Context, cm kai.ClusterManager, patchData map[string]interface{}) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()

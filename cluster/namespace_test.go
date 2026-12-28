@@ -346,7 +346,7 @@ func testDeleteNamespace(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "failed to find namespace",
+			expectedError: "failed to delete namespace",
 		},
 		{
 			name: "Delete namespaces by label selector",

@@ -322,12 +322,6 @@ func (p *Pod) Delete(ctx context.Context, cm kai.ClusterManager, force bool) (st
 		return result, err
 	}
 
-	// verify the pod exists
-	_, err = client.CoreV1().Pods(p.Namespace).Get(timeoutCtx, p.Name, metav1.GetOptions{})
-	if err != nil {
-		return result, fmt.Errorf("pod %q not found in namespace %q", p.Name, p.Namespace)
-	}
-
 	deleteOptions := metav1.DeleteOptions{}
 	if force {
 		gracePeriod := int64(0)

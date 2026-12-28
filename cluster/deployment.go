@@ -223,6 +223,10 @@ func (d *Deployment) Get(ctx context.Context, cm kai.ClusterManager) (string, er
 
 // Update updates an existing deployment in the cluster
 func (d *Deployment) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryUpdate(ctx, cm) })
+}
+
+func (d *Deployment) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	slog.Debug("deployment update requested",
@@ -637,6 +641,10 @@ func (d *Deployment) Delete(ctx context.Context, cm kai.ClusterManager) (string,
 
 // Scale adjusts the number of replicas for a deployment
 func (d *Deployment) Scale(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryScale(ctx, cm) })
+}
+
+func (d *Deployment) tryScale(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -765,6 +773,10 @@ func (d *Deployment) RolloutHistory(ctx context.Context, cm kai.ClusterManager) 
 
 // RolloutUndo rolls back a deployment to a previous revision
 func (d *Deployment) RolloutUndo(ctx context.Context, cm kai.ClusterManager, revision int64) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutUndo(ctx, cm, revision) })
+}
+
+func (d *Deployment) tryRolloutUndo(ctx context.Context, cm kai.ClusterManager, revision int64) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -813,6 +825,10 @@ func (d *Deployment) RolloutUndo(ctx context.Context, cm kai.ClusterManager, rev
 
 // RolloutRestart restarts a deployment
 func (d *Deployment) RolloutRestart(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutRestart(ctx, cm) })
+}
+
+func (d *Deployment) tryRolloutRestart(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -849,6 +865,10 @@ func (d *Deployment) RolloutRestart(ctx context.Context, cm kai.ClusterManager) 
 
 // RolloutPause pauses a deployment rollout
 func (d *Deployment) RolloutPause(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutPause(ctx, cm) })
+}
+
+func (d *Deployment) tryRolloutPause(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -882,6 +902,10 @@ func (d *Deployment) RolloutPause(ctx context.Context, cm kai.ClusterManager) (s
 
 // RolloutResume resumes a paused deployment rollout
 func (d *Deployment) RolloutResume(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutResume(ctx, cm) })
+}
+
+func (d *Deployment) tryRolloutResume(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()

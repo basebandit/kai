@@ -249,6 +249,10 @@ func (i *Ingress) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 
 // Update updates an existing Ingress in the specified namespace.
 func (i *Ingress) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return i.tryUpdate(ctx, cm) })
+}
+
+func (i *Ingress) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	if i.Name == "" {
@@ -392,11 +396,6 @@ func (i *Ingress) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
-
-	_, err = client.NetworkingV1().Ingresses(i.Namespace).Get(timeoutCtx, i.Name, metav1.GetOptions{})
-	if err != nil {
-		return result, fmt.Errorf("Ingress %q not found in namespace %q: %w", i.Name, i.Namespace, err)
-	}
 
 	err = client.NetworkingV1().Ingresses(i.Namespace).Delete(timeoutCtx, i.Name, metav1.DeleteOptions{})
 	if err != nil {

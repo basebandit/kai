@@ -313,16 +313,6 @@ func (c *CronJob) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.BatchV1().CronJobs(c.Namespace).Get(timeoutCtx, c.Name, metav1.GetOptions{})
-	if err != nil {
-		slog.Warn("CronJob not found for delete",
-			slog.String("name", c.Name),
-			slog.String("namespace", c.Namespace),
-			slog.String("error", err.Error()),
-		)
-		return result, fmt.Errorf("CronJob %q not found in namespace %q: %w", c.Name, c.Namespace, err)
-	}
-
 	propagationPolicy := metav1.DeletePropagationBackground
 	deleteOptions := metav1.DeleteOptions{
 		PropagationPolicy: &propagationPolicy,
@@ -349,6 +339,10 @@ func (c *CronJob) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 
 // Update updates mutable fields of an existing CronJob
 func (c *CronJob) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return c.tryUpdate(ctx, cm) })
+}
+
+func (c *CronJob) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	if c.Name == "" {
@@ -404,6 +398,10 @@ func (c *CronJob) Update(ctx context.Context, cm kai.ClusterManager) (string, er
 
 // SetSuspended sets the suspend state of a CronJob
 func (c *CronJob) SetSuspended(ctx context.Context, cm kai.ClusterManager, suspend bool) (string, error) {
+	return retryOnConflict(func() (string, error) { return c.trySetSuspended(ctx, cm, suspend) })
+}
+
+func (c *CronJob) trySetSuspended(ctx context.Context, cm kai.ClusterManager, suspend bool) (string, error) {
 	var result string
 
 	if c.Name == "" {

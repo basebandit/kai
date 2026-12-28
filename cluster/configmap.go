@@ -244,16 +244,6 @@ func (c *ConfigMap) Delete(ctx context.Context, cm kai.ClusterManager) (string, 
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.CoreV1().ConfigMaps(c.Namespace).Get(timeoutCtx, c.Name, metav1.GetOptions{})
-	if err != nil {
-		slog.Warn("ConfigMap not found for delete",
-			slog.String("name", c.Name),
-			slog.String("namespace", c.Namespace),
-			slog.String("error", err.Error()),
-		)
-		return result, fmt.Errorf("ConfigMap %q not found in namespace %q: %w", c.Name, c.Namespace, err)
-	}
-
 	deleteOptions := metav1.DeleteOptions{}
 	err = client.CoreV1().ConfigMaps(c.Namespace).Delete(timeoutCtx, c.Name, deleteOptions)
 	if err != nil {
@@ -276,6 +266,10 @@ func (c *ConfigMap) Delete(ctx context.Context, cm kai.ClusterManager) (string, 
 
 // Update modifies an existing ConfigMap with the provided data.
 func (c *ConfigMap) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return c.tryUpdate(ctx, cm) })
+}
+
+func (c *ConfigMap) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	if c.Name == "" {

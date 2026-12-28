@@ -745,7 +745,7 @@ func testDeletePod(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset(ns)
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "pod \"nonexistent-pod\" not found",
+			expectedError: "pods \"nonexistent-pod\" not found",
 		},
 		{
 			name: "Namespace not found",
