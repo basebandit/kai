@@ -32,7 +32,7 @@ func RegisterEventTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(listEventsTool, listEventsHandler(cm))
 }
 
-func listEventsHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listEventsHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_events"))
 

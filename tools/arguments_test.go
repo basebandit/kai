@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"context"
 	"testing"
 
 	"github.com/basebandit/kai"
@@ -43,7 +42,7 @@ func TestDeploymentToolsRefuseReplicasTheyCannotSet(t *testing.T) {
 	factory := NewDefaultDeploymentFactory()
 
 	for name, tt := range map[string]struct {
-		handler  func(kai.ClusterManager, DeploymentFactory) func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error)
+		handler  func(kai.ClusterManager, DeploymentFactory) toolHandler
 		replicas float64
 		want     string
 	}{

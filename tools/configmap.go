@@ -126,24 +126,16 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 	s.AddTool(updateConfigMapTool, updateConfigMapHandler(cm, factory))
 }
 
-func createConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func createConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_configmap"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.ConfigMapParams{
 			Name:      name,
@@ -181,24 +173,16 @@ func createConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 	}
 }
 
-func getConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_configmap"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.ConfigMapParams{
 			Name:      name,
@@ -220,23 +204,11 @@ func getConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(c
 	}
 }
 
-func listConfigMapsHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listConfigMapsHandler(cm kai.ClusterManager, factory ConfigMapFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_configmaps"))
 
-		var allNamespaces bool
-		if allNamespacesArg, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = allNamespacesArg
-		}
-
-		var namespace string
-		if !allNamespaces {
-			if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-				namespace = namespaceArg
-			} else {
-				namespace = cm.GetCurrentNamespace()
-			}
-		}
+		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
 		var labelSelector string
 		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
@@ -264,24 +236,16 @@ func listConfigMapsHandler(cm kai.ClusterManager, factory ConfigMapFactory) func
 	}
 }
 
-func deleteConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deleteConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_configmap"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.ConfigMapParams{
 			Name:      name,
@@ -303,24 +267,16 @@ func deleteConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 	}
 }
 
-func updateConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func updateConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "update_configmap"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.ConfigMapParams{
 			Name:      name,

@@ -51,6 +51,8 @@ func validateContainerPort(port string) error {
 	return nil
 }
 
+const descImagePullPolicy = "Image pull policy (Always, IfNotPresent, Never)"
+
 // validateImagePullPolicy checks if the image pull policy is one of "Always", "IfNotPresent", or "Never"
 func validateImagePullPolicy(policy string) error {
 	validPolicies := map[string]bool{

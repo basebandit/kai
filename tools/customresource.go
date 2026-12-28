@@ -96,7 +96,7 @@ func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	), listAPIResourcesHandler(cm))
 }
 
-func listCRDsHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listCRDsHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_crds"))
 		cr := cluster.CustomResource{Page: pageFromRequest(request)}
@@ -108,7 +108,7 @@ func listCRDsHandler(cm kai.ClusterManager) func(ctx context.Context, request mc
 	}
 }
 
-func getCRDHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getCRDHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, errResult := requireName(request)
 		if errResult != nil {
@@ -144,7 +144,7 @@ func customResourceFromRequest(request mcp.CallToolRequest) (cluster.CustomResou
 	return cr, nil
 }
 
-func listCustomResourcesHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listCustomResourcesHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_custom_resources"))
 		cr, errResult := customResourceFromRequest(request)
@@ -163,7 +163,7 @@ func listCustomResourcesHandler(cm kai.ClusterManager) func(ctx context.Context,
 	}
 }
 
-func getCustomResourceHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getCustomResourceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_custom_resource"))
 		cr, errResult := customResourceFromRequest(request)
@@ -183,7 +183,7 @@ func getCustomResourceHandler(cm kai.ClusterManager) func(ctx context.Context, r
 	}
 }
 
-func deleteCustomResourceHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deleteCustomResourceHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_custom_resource"))
 		cr, errResult := customResourceFromRequest(request)
@@ -203,7 +203,7 @@ func deleteCustomResourceHandler(cm kai.ClusterManager) func(ctx context.Context
 	}
 }
 
-func listAPIResourcesHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listAPIResourcesHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_api_resources"))
 		cr := cluster.CustomResource{}

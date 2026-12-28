@@ -35,7 +35,7 @@ func RegisterHealthTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(podMetricsTool, podMetricsHandler(cm))
 }
 
-func clusterHealthHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func clusterHealthHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "cluster_health"))
 		health := cluster.Health{}
@@ -47,7 +47,7 @@ func clusterHealthHandler(cm kai.ClusterManager) func(ctx context.Context, reque
 	}
 }
 
-func nodeMetricsHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func nodeMetricsHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "node_metrics"))
 		health := cluster.Health{}
@@ -59,7 +59,7 @@ func nodeMetricsHandler(cm kai.ClusterManager) func(ctx context.Context, request
 	}
 }
 
-func podMetricsHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func podMetricsHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "pod_metrics"))
 		namespace := ""

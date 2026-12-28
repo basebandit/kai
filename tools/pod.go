@@ -163,7 +163,7 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 }
 
 // createPodHandler handles the create_pod tool
-func createPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func createPodHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_pod"))
 
@@ -171,14 +171,9 @@ func createPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx contex
 			RestartPolicy: "Always", // Default restart policy
 		}
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		imageArg, ok := request.GetArguments()["image"]
@@ -191,10 +186,7 @@ func createPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx contex
 			return mcp.NewToolResultError("Parameter 'image' must be a non-empty string"), nil
 		}
 
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params.Name = name
 		params.Image = image
@@ -272,7 +264,7 @@ func createPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx contex
 	}
 }
 
-func listPodsHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listPodsHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_pods"))
 
@@ -328,24 +320,16 @@ func listPodsHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context
 	}
 }
 
-func getPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getPodHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_pod"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.PodParams{
 			Name:      name,
@@ -368,24 +352,16 @@ func getPodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context.C
 	}
 }
 
-func deletePodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deletePodHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_pod"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		var force bool
 		if forceArg, ok := request.GetArguments()["force"].(bool); ok {
@@ -414,7 +390,7 @@ func deletePodHandler(cm kai.ClusterManager, factory PodFactory) func(ctx contex
 	}
 }
 
-func streamLogsHandler(cm kai.ClusterManager, factory PodFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func streamLogsHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "stream_pod_logs"))
 
@@ -428,10 +404,7 @@ func streamLogsHandler(cm kai.ClusterManager, factory PodFactory) func(ctx conte
 			return mcp.NewToolResultError(errEmptyPod), nil
 		}
 
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		var containerName string
 		if containerArg, ok := request.GetArguments()["container"].(string); ok {

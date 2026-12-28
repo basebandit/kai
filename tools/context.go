@@ -79,7 +79,7 @@ func RegisterContextTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(describeContextTool, describeContextHandler(cm))
 }
 
-func listContextsHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listContextsHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		contexts := cm.ListContexts()
 		slog.Debug("tool invoked", slog.String("tool", "list_contexts"))
@@ -110,7 +110,7 @@ func listContextsHandler(cm kai.ClusterManager) func(ctx context.Context, reques
 	}
 }
 
-func getCurrentContextHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getCurrentContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_current_context"))
 		currentContext := cm.GetCurrentContext()
@@ -134,7 +134,7 @@ func getCurrentContextHandler(cm kai.ClusterManager) func(ctx context.Context, r
 	}
 }
 
-func switchContextHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func switchContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "switch_context"))
 		nameArg, ok := request.GetArguments()["name"]
@@ -156,7 +156,7 @@ func switchContextHandler(cm kai.ClusterManager) func(ctx context.Context, reque
 	}
 }
 
-func loadKubeconfigHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func loadKubeconfigHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "load_kubeconfig"))
 		nameArg, ok := request.GetArguments()["name"]
@@ -188,7 +188,7 @@ func loadKubeconfigHandler(cm kai.ClusterManager) func(ctx context.Context, requ
 	}
 }
 
-func deleteContextHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deleteContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_context"))
 		nameArg, ok := request.GetArguments()["name"]
@@ -210,7 +210,7 @@ func deleteContextHandler(cm kai.ClusterManager) func(ctx context.Context, reque
 	}
 }
 
-func renameContextHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func renameContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "rename_context"))
 		oldNameArg, ok := request.GetArguments()["old_name"]
@@ -242,7 +242,7 @@ func renameContextHandler(cm kai.ClusterManager) func(ctx context.Context, reque
 	}
 }
 
-func describeContextHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func describeContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "describe_context"))
 		nameArg, ok := request.GetArguments()["name"]

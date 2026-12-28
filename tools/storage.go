@@ -118,7 +118,7 @@ func requireName(request mcp.CallToolRequest) (string, *mcp.CallToolResult) {
 	return name, nil
 }
 
-func listPVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listPVHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_persistent_volumes"))
 		pv := cluster.PersistentVolume{Page: pageFromRequest(request)}
@@ -130,7 +130,7 @@ func listPVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.
 	}
 }
 
-func getPVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getPVHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, errResult := requireName(request)
 		if errResult != nil {
@@ -145,7 +145,7 @@ func getPVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.C
 	}
 }
 
-func deletePVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deletePVHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, errResult := requireName(request)
 		if errResult != nil {
@@ -160,7 +160,7 @@ func deletePVHandler(cm kai.ClusterManager) func(ctx context.Context, request mc
 	}
 }
 
-func createPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func createPVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_persistent_volume_claim"))
 		name, errResult := requireName(request)
@@ -195,7 +195,7 @@ func createPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 	}
 }
 
-func listPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listPVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_persistent_volume_claims"))
 		pvc := cluster.PersistentVolumeClaim{Page: pageFromRequest(request)}
@@ -218,7 +218,7 @@ func listPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp
 	}
 }
 
-func getPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getPVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, errResult := requireName(request)
 		if errResult != nil {
@@ -236,7 +236,7 @@ func getPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.
 	}
 }
 
-func deletePVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deletePVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, errResult := requireName(request)
 		if errResult != nil {
@@ -254,7 +254,7 @@ func deletePVCHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 	}
 }
 
-func listStorageClassHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listStorageClassHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_storage_classes"))
 		sc := cluster.StorageClass{Page: pageFromRequest(request)}
@@ -266,7 +266,7 @@ func listStorageClassHandler(cm kai.ClusterManager) func(ctx context.Context, re
 	}
 }
 
-func getStorageClassHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getStorageClassHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		name, errResult := requireName(request)
 		if errResult != nil {

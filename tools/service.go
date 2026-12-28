@@ -199,24 +199,11 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 }
 
 // listServicesHandler handles the list_services tool
-func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_services"))
 
-		var allNamespaces bool
-
-		if allNamespacesArg, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = allNamespacesArg
-		}
-
-		var namespace string
-		if !allNamespaces {
-			if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-				namespace = namespaceArg
-			} else {
-				namespace = cm.GetCurrentNamespace()
-			}
-		}
+		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
 		var labelSelector string
 		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
@@ -245,24 +232,16 @@ func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx
 }
 
 // getServiceHandler handles the get_service tool
-func getServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func getServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_service"))
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.ServiceParams{
 			Name:      name,
@@ -286,20 +265,15 @@ func getServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx c
 }
 
 // createServiceHandler handles the create_service tool
-func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_service"))
 
 		params := kai.ServiceParams{}
 
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		portsArg, ok := request.GetArguments()["ports"]
@@ -317,10 +291,7 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 			return mcp.NewToolResultError(fmt.Sprintf("Invalid ports configuration: %v", err)), nil
 		}
 
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		var serviceType string
 		if typeArg, ok := request.GetArguments()["type"].(string); ok && typeArg != "" {
@@ -410,16 +381,13 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 }
 
 // deleteServiceHandler handles the delete_service tool
-func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_service"))
 
 		params := kai.ServiceParams{}
 
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 		params.Namespace = namespace
 
 		nameArg, nameOk := request.GetArguments()["name"]
@@ -586,22 +554,14 @@ func processPortsArray(portsArray []interface{}) ([]kai.ServicePort, error) {
 	return ports, nil
 }
 
-func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
-		}
-
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.ServiceParams{
 			Name:      name,
@@ -660,16 +620,11 @@ func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 	}
 }
 
-func patchServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func patchServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError(errMissingName), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError(errEmptyName), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		patchArg, ok := request.GetArguments()["patch"]
@@ -682,10 +637,7 @@ func patchServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx
 			return mcp.NewToolResultError("patch parameter must be an object"), nil
 		}
 
-		namespace := cm.GetCurrentNamespace()
-		if namespaceArg, ok := request.GetArguments()["namespace"].(string); ok && namespaceArg != "" {
-			namespace = namespaceArg
-		}
+		namespace := namespaceFromRequest(request, cm)
 
 		params := kai.ServiceParams{
 			Name:      name,
