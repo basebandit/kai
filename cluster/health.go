@@ -68,7 +68,7 @@ func (h *Health) Cluster(ctx context.Context, cm kai.ClusterManager) (string, er
 	sb.WriteString("\n")
 	fmt.Fprintf(&sb, "Pods: %d total\n", len(pods.Items))
 
-	phaseOrder := []corev1.PodPhase{corev1.PodRunning, corev1.PodPending, corev1.PodSucceeded, corev1.PodFailed, corev1.PodUnknown}
+	phaseOrder := []corev1.PodPhase{corev1.PodRunning, corev1.PodPending, corev1.PodSucceeded, corev1.PodFailed}
 	for _, phase := range phaseOrder {
 		if count, ok := phases[phase]; ok {
 			fmt.Fprintf(&sb, "  %s: %d\n", phase, count)

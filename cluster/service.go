@@ -578,9 +578,9 @@ func toServicePort(port ServicePort) (corev1.ServicePort, error) {
 	case int32:
 		servicePort.TargetPort = intstr.FromInt32(v)
 	case int:
-		servicePort.TargetPort = intstr.FromInt(v)
+		servicePort.TargetPort = intstr.FromInt32(int32(v))
 	case float64:
-		servicePort.TargetPort = intstr.FromInt(int(v))
+		servicePort.TargetPort = intstr.FromInt32(int32(v))
 	case string:
 		servicePort.TargetPort = intstr.FromString(v)
 	default:
