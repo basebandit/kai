@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -200,7 +201,8 @@ func (cm *Manager) currentConfigAndClient() (*rest.Config, kubernetes.Interface,
 	return config, client, nil
 }
 
-// runningPodForService picks a running pod selected by the named service.
+// runningPodForService picks a running pod selected by the named service, a
+// ready one if possible.
 func runningPodForService(ctx context.Context, client kubernetes.Interface, namespace, name string) (string, error) {
 	svc, err := client.CoreV1().Services(namespace).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
@@ -220,12 +222,30 @@ func runningPodForService(ctx context.Context, client kubernetes.Interface, name
 		return "", fmt.Errorf("no pods found for service %q", name)
 	}
 
+	running := ""
 	for i := range pods.Items {
-		if pods.Items[i].Status.Phase == corev1.PodRunning {
-			return pods.Items[i].Name, nil
+		pod := &pods.Items[i]
+		// A pod that is shutting down still reports the phase Running.
+		if pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil {
+			continue
+		}
+		if isPodReady(pod) {
+			return pod.Name, nil
+		}
+		if running == "" {
+			running = pod.Name
 		}
 	}
-	return "", fmt.Errorf("no running pods found for service %q", name)
+	if running == "" {
+		return "", fmt.Errorf("no running pods found for service %q", name)
+	}
+	return running, nil
+}
+
+func isPodReady(pod *corev1.Pod) bool {
+	return slices.ContainsFunc(pod.Status.Conditions, func(c corev1.PodCondition) bool {
+		return c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue
+	})
 }
 
 // portForwardDialer tunnels over WebSocket, which proxies and load balancers
