@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove tokens, Secret values and private host names before you submit.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the tool that was called and its arguments, if you know them.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: How do you run Kai?
+      description: The command with its flags, or the client configuration.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kai version
+      description: Output of `kai -version`
+    validations:
+      required: true
+  - type: input
+    id: kubernetes
+    attributes:
+      label: Kubernetes version and distribution
+      placeholder: v1.37, kind
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: Claude Desktop, Cursor
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Run with `-log-level=debug`. Kai logs to stderr.
+      render: shell
