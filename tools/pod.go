@@ -137,7 +137,7 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 	s.AddTool(deletePodTool, deletePodHandler(cm, factory))
 
 	streamLogsTool := mcp.NewTool("stream_logs",
-		mcp.WithDescription("Get the logs of a container, at most the first 100 KB. Set tail or since to get the latest lines"),
+		mcp.WithDescription("Get the latest logs of a container"),
 		readOnlyAnnotation("Stream pod logs"),
 		mcp.WithString("pod",
 			mcp.Required(),
@@ -149,7 +149,7 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 			mcp.Description("Defaults to the current namespace"),
 		),
 		mcp.WithNumber("tail",
-			mcp.Description("Number of lines from the end"),
+			mcp.Description("Number of latest lines (default 100)"),
 		),
 		mcp.WithBoolean("previous",
 			mcp.Description("Read the previous instance, for example after a crash"),

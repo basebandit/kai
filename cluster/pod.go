@@ -1,7 +1,9 @@
 package cluster
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -406,9 +408,12 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 		Follow:    false, // We don't want to follow logs in this context
 	}
 
-	if tailLines > 0 {
-		logOptions.TailLines = &tailLines
+	maxSize := maxLogBytes
+	defaulted := tailLines <= 0
+	if defaulted {
+		tailLines, maxSize = defaultLogLines, defaultLogBytes
 	}
+	logOptions.TailLines = &tailLines
 
 	if since != nil {
 		logOptions.SinceSeconds = ptr(int64(since.Seconds()))
@@ -428,9 +433,7 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 	}
 	defer func() { _ = logsStream.Close() }()
 
-	// Read the logs with a max size limit to prevent excessive output
-	maxSize := 100 * 1024 // Limit to ~100KB of logs
-	logs, err := io.ReadAll(io.LimitReader(logsStream, int64(maxSize)))
+	logs, truncated, err := readEnd(logsStream, maxSize)
 	if err != nil {
 		return result, fmt.Errorf("failed to read logs: %w", err)
 	}
@@ -447,9 +450,7 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 	if previous {
 		options = append(options, "previous=true")
 	}
-	if tailLines > 0 {
-		options = append(options, fmt.Sprintf("tail=%d", tailLines))
-	}
+	options = append(options, fmt.Sprintf("tail=%d", tailLines))
 	if since != nil {
 		options = append(options, fmt.Sprintf("since=%s", since.String()))
 	}
@@ -461,10 +462,49 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 	result += ":\n\n"
 	result += string(logs)
 
-	// Check if we reached the size limit
-	if len(logs) == maxSize {
-		result += "\n\n[Output truncated due to size limits. Use the 'tail' or 'since' parameters to view specific sections of logs.]"
+	switch {
+	case truncated && defaulted:
+		result += fmt.Sprintf("\n\n[Older output truncated, showing the last %d KB. Set tail for more, or since for a time range.]", maxSize/1024)
+	case truncated:
+		result += fmt.Sprintf("\n\n[Older output truncated, showing the last %d KB. Lower tail, or set since for a time range.]", maxSize/1024)
+	case defaulted && int64(bytes.Count(logs, []byte("\n"))) >= tailLines:
+		result += fmt.Sprintf("\n\n[Showing the latest %d lines. Set tail for more.]", tailLines)
 	}
 
 	return result, nil
+}
+
+// Logs go into a model's context window, so a call without tail returns little.
+const (
+	defaultLogLines int64 = 100
+	defaultLogBytes       = 16 * 1024
+	maxLogBytes           = 100 * 1024
+)
+
+// readEnd returns the last limit bytes of r, starting at a full line, and whether
+// it left anything out.
+func readEnd(r io.Reader, limit int) ([]byte, bool, error) {
+	var end []byte
+	truncated := false
+	chunk := make([]byte, 32*1024)
+	for {
+		n, err := r.Read(chunk)
+		end = append(end, chunk[:n]...)
+		if extra := len(end) - limit; extra > 0 {
+			end = append(end[:0], end[extra:]...)
+			truncated = true
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	if truncated {
+		if i := bytes.IndexByte(end, '\n'); i >= 0 && i < len(end)-1 {
+			end = end[i+1:]
+		}
+	}
+	return end, truncated, nil
 }
