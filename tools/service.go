@@ -191,7 +191,7 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 		),
 		mcp.WithObject("patch",
 			mcp.Required(),
-			mcp.Description("Fields to change, such as labels, selector, type or externalIPs. Labels and selector are merged with the existing ones"),
+			mcp.Description("Any of labels, selector, type and externalIPs, at the top level. Labels and selector are merged with the existing ones"),
 		),
 	)
 
