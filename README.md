@@ -80,6 +80,10 @@ Options:
   -sse-addr string          HTTP listen address for streamable-http/sse-legacy (default ":8080")
   -tls-cert string          Path to TLS certificate (enables HTTPS)
   -tls-key string           Path to TLS private key (enables HTTPS)
+  -read-only                Register only read-only tools and refuse cluster changes
+  -enable-tools string      Comma-separated tools to register (default all)
+  -disable-tools string     Comma-separated tools to leave out; wins over -enable-tools
+  -namespaces string        Comma-separated namespaces Kai may access
   -auth-token string        Bearer token required on HTTP MCP endpoints (or KAI_AUTH_TOKEN)
   -allowed-origins string   Comma-separated browser origins allowed on HTTP MCP endpoints
   -request-timeout duration Timeout for Kubernetes API requests (default 30s)
@@ -194,6 +198,21 @@ kai -transport=streamable-http -sse-addr=127.0.0.1:8080
 Clients then send `Authorization: Bearer <token>`. Use TLS (`-tls-cert`,
 `-tls-key`) or a TLS-terminating proxy off loopback. For browser clients, list
 their origins with `-allowed-origins`; any other `Origin` is rejected.
+
+### Limiting What Kai Can Do
+
+An LLM decides which tools to call, so give Kai only the access it needs:
+
+```sh
+kai -read-only                                   # look, never touch
+kai -namespaces=team-a,team-b                    # stay inside these namespaces
+kai -disable-tools=drain_node,delete_namespace   # drop specific tools
+```
+
+`-read-only` and `-namespaces` are enforced on every Kubernetes API request, so
+they also cover `apply_yaml` and custom resources. With `-namespaces`,
+cluster-scoped resources (nodes, cluster roles, CRDs) and all-namespace queries
+are refused. These flags complement RBAC; they do not replace it.
 
 ### Custom Kubeconfig
 

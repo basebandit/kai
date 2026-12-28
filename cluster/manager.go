@@ -36,6 +36,7 @@ type Manager struct {
 	currentNamespace string
 
 	requestTimeout time.Duration
+	guard          guard
 
 	// pfMu guards the port-forward fields.
 	pfMu       sync.RWMutex
@@ -549,6 +550,7 @@ func (cm *Manager) createClients(path, sourceName string) (*contextClients, erro
 // the typed and dynamic clients from it.
 func (cm *Manager) clientsForConfig(config *rest.Config) (*contextClients, error) {
 	config.Timeout = cm.requestTimeout
+	cm.guard.wrap(config)
 
 	clientset, err := kubernetes.NewForConfig(config)
 	if err != nil {
