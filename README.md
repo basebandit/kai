@@ -1,296 +1,236 @@
 <p align="center">
-  <img src="./kai.jpg" alt="Kai Logo">
+  <img src="./docs/logo.png" alt="Kai logo" width="130">
 </p>
 
-# Kai - Kubernetes MCP Server
+<h1 align="center">Kai</h1>
 
-A Model Context Protocol (MCP) server for managing Kubernetes clusters from MCP-compatible clients like Claude Desktop, Cursor, and Continue.
+<p align="center">Ask your AI assistant about your Kubernetes cluster, and let it help you fix things.</p>
 
-## Overview
+<p align="center">
+  <a href="https://github.com/basebandit/kai/releases/latest"><img src="https://img.shields.io/github/v/release/basebandit/kai" alt="Latest release"></a>
+  <a href="https://github.com/basebandit/kai/actions/workflows/go.yml"><img src="https://github.com/basebandit/kai/actions/workflows/go.yml/badge.svg?branch=main" alt="Build status"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=basebandit_kai"><img src="https://sonarcloud.io/api/project_badges/measure?project=basebandit_kai&metric=alert_status" alt="Quality gate"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/basebandit/kai" alt="License"></a>
+</p>
 
-Kai exposes Kubernetes operations as MCP tools, letting an LLM client manage your cluster through natural language — workloads, networking, config, storage, RBAC, custom resources, and raw manifests.
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#connect-your-assistant">Connect your assistant</a> ·
+  <a href="#stay-in-control">Stay in control</a> ·
+  <a href="#share-kai-with-your-team">Share it</a> ·
+  <a href="./CONTRIBUTING.md">Contributing</a>
+</p>
 
-## Features
+Kai connects AI assistants such as Claude, ChatGPT and Codex to Kubernetes. Ask why
+a pod keeps crashing, and your assistant uses Kai to look at the cluster, explain the
+problem and, if you allow it, fix it.
 
-### Core Workloads
-- [x] **Pods** - Create, list, get, delete, and stream logs
-- [x] **Deployments** - Create, list, describe, and update
-- [x] **Jobs** - Batch workload management (create, get, list, delete)
-- [x] **CronJobs** - Scheduled batch workloads (create, get, list, delete)
+It is one small program that speaks the
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP), the standard way to
+give an assistant new tools. You don't need `kubectl` to run it.
 
-### Networking
-- [x] **Services** - Create, get, list, and delete
-- [x] **Ingress** - HTTP/HTTPS routing, TLS configuration (create, get, list, update, delete)
+<p align="center">
+  <img src="./docs/demo/rollback.gif" alt="Kai finds a failing pod and rolls its deployment back; kubectl confirms it" width="800">
+</p>
 
-### Configuration
-- [x] **ConfigMaps** - Configuration management (create, get, list, update, delete)
-- [x] **Secrets** - Secret management (create, get, list, update, delete)
-- [x] **Namespaces** - Namespace management (create, get, list, delete)
+<details>
+<summary><b>More demos:</b> fixing a Service, and saying no</summary>
 
-### Cluster Operations
-- [x] **Context Management** - Switch contexts, list contexts, rename, delete
-- [x] **Nodes** - Node monitoring, cordoning, and draining (list, get, cordon, uncordon, drain)
-- [x] **Cluster Health** - Cluster status and resource metrics (cluster health, node/pod metrics)
+**A Service that gets no traffic.** Kai finds the wrong selector and fixes it.
 
-### Storage
-- [x] **Persistent Volumes** - PV management (list, get, delete) and PVC management (create, list, get, delete)
-- [x] **Storage Classes** - Storage class operations (list, get)
+<img src="./docs/demo/service.gif" alt="Kai repairs a Service that matches no pods" width="800">
 
-### Security
-- [x] **RBAC** - Roles, RoleBindings, ClusterRoles, ClusterRoleBindings, and ServiceAccounts (list, get)
+**A request that goes too far.** Kai may only work in `shop`, so it refuses to touch `billing`.
 
-### Utilities
-- [x] **Port Forwarding** - Forward ports to pods and services (start, stop, list sessions)
+<img src="./docs/demo/limits.gif" alt="Kai refuses to delete a deployment in another namespace" width="800">
 
-### Advanced
-- [x] **Apply/Delete Manifests** - Apply or delete raw YAML/JSON, multi-document and any kind including CRDs (apply_yaml, delete_yaml)
-- [x] **Custom Resources** - CRD and custom resource operations (list/get CRDs, list/get/delete custom resources)
-- [x] **Events** - Event listing and filtering (by namespace, type, involved object)
-- [x] **API Discovery** - API resource exploration (list_api_resources)
+</details>
 
-## Requirements
+## What you can do with it
 
-The server connects to your current kubectl context by default. Ensure you have access to a Kubernetes cluster configured for kubectl (e.g., minikube, Rancher Desktop, kind, EKS, GKE, AKS).
+- **Find out what's wrong.** Read logs, events and metrics, and get an explanation.
+- **Make changes.** Create, scale, update and roll back your workloads.
+- **Work with anything in your cluster.** Kai applies any YAML, custom resources included, and warns you before overwriting someone else's change.
+- **Switch between clusters** in the middle of a conversation.
+- **Decide how far it can go.** Make it read-only, or keep it inside certain namespaces. Its Secret tools show names, never values.
 
-## Installation
+## Get started
+
+You need a Kubernetes cluster you can already reach. A local one, such as minikube or
+kind, is a good place to try Kai.
+
+**1. Install Kai**
 
 ```sh
 go install github.com/basebandit/kai/cmd/kai@latest
 ```
 
-### Container image
+No Go? Download Kai for macOS, Linux or Windows from the
+[releases page](https://github.com/basebandit/kai/releases/latest), and put it
+somewhere on your `PATH`.
 
-A multi-arch image (linux/amd64, linux/arm64) is published on GHCR and Docker Hub:
+**2. Pick a cluster**
 
-```sh
-docker pull ghcr.io/basebandit/kai:v1.3.1
-docker run --rm ghcr.io/basebandit/kai:v1.3.1 -version
-```
-
-## CLI Options
-
-```
-kai [options]
-
-Options:
-  -kubeconfig string        Path to kubeconfig file (default: KUBECONFIG, then ~/.kube/config)
-  -context string           Name for the loaded context (default "local")
-  -in-cluster               Use in-cluster config (when running inside a pod)
-  -transport string         stdio (default), streamable-http, or sse-legacy
-  -sse-addr string          HTTP listen address for streamable-http/sse-legacy (default ":8080")
-  -tls-cert string          Path to TLS certificate (enables HTTPS)
-  -tls-key string           Path to TLS private key (enables HTTPS)
-  -read-only                Register only read-only tools and refuse cluster changes
-  -enable-tools string      Comma-separated tools to register (default all)
-  -disable-tools string     Comma-separated tools to leave out; wins over -enable-tools
-  -namespaces string        Comma-separated namespaces Kai may access
-  -auth-token string        Bearer token required on HTTP MCP endpoints (or KAI_AUTH_TOKEN)
-  -allowed-origins string   Comma-separated browser origins allowed on HTTP MCP endpoints (default: localhost only)
-  -kube-qps float           Sustained requests per second to each API server (default 50)
-  -kube-burst int           Burst of requests to each API server (default 100)
-  -request-timeout duration Timeout for Kubernetes API requests (default 30s)
-  -metrics                  Expose Prometheus metrics at /metrics (default true)
-  -metrics-addr string      Serve /metrics on a separate address, not the MCP listener
-  -log-format string        json (default) or text
-  -log-level string         debug, info, warn, error (default "info")
-  -version                  Show version information
-```
-
-Logs are written to stderr in structured JSON format by default, making them easy to parse:
-
-```json
-{"time":"2024-01-15T10:30:00Z","level":"INFO","msg":"kubeconfig loaded","path":"/home/user/.kube/config","context":"local"}
-{"time":"2024-01-15T10:30:00Z","level":"INFO","msg":"starting server","transport":"stdio"}
-```
-
-## Configuration
-
-### Claude Desktop
-
-Edit your Claude Desktop configuration:
+Kai can use every cluster in your kubeconfig. To be safe, give it a copy with just the
+one you want. Replace `minikube` with a name from `kubectl config get-contexts`:
 
 ```sh
-# macOS
-code ~/Library/Application\ Support/Claude/claude_desktop_config.json
-
-# Linux
-code ~/.config/Claude/claude_desktop_config.json
+kubectl config view --minify --flatten --context minikube > ~/.kube/kai.yaml
+chmod 600 ~/.kube/kai.yaml
 ```
 
-Add the server configuration:
+**3. [Connect your assistant](#connect-your-assistant)** and ask it something:
+
+> Which pods are failing, and why?
+
+## Connect your assistant
+
+These examples start Kai in read-only mode, so it can look but not touch. When you're
+ready to let it make changes, remove `-read-only`.
+
+### In your terminal
+
+Run the line for the assistant you use:
+
+```sh
+# Claude Code
+claude mcp add kai -- kai -read-only -kubeconfig ~/.kube/kai.yaml
+
+# Codex
+codex mcp add kai -- kai -read-only -kubeconfig ~/.kube/kai.yaml
+
+# Devin CLI
+devin mcp add kai -- kai -read-only -kubeconfig ~/.kube/kai.yaml
+
+# Factory (Droid)
+droid mcp add kai "kai -read-only -kubeconfig $HOME/.kube/kai.yaml"
+
+# Hermes Agent
+hermes mcp add kai --command kai --args -read-only -kubeconfig ~/.kube/kai.yaml
+```
+
+### In a desktop app or editor
+
+Add this to your app's MCP settings file, with the full paths on your machine:
 
 ```json
 {
   "mcpServers": {
-    "kubernetes": {
-      "command": "/path/to/kai"
+    "kai": {
+      "command": "/full/path/to/kai",
+      "args": ["-read-only", "-kubeconfig", "/full/path/to/kai.yaml"]
     }
   }
 }
 ```
 
-With custom kubeconfig:
+| App | Settings file |
+| --- | --- |
+| Claude Desktop | Settings → Developer → Edit Config |
+| Cursor | `~/.cursor/mcp.json` |
+| Continue | `.continue/mcpServers/mcp.json` in your workspace |
 
-```json
-{
-  "mcpServers": {
-    "kubernetes": {
-      "command": "/path/to/kai",
-      "args": ["-kubeconfig", "/path/to/custom/kubeconfig"]
-    }
-  }
-}
-```
+### On the web
 
-### Cursor
+ChatGPT and Devin run in the cloud, so they can't start a program on your computer.
 
-Add to your Cursor MCP settings:
+<details>
+<summary><b>ChatGPT</b></summary>
 
-```json
-{
-  "mcpServers": {
-    "kubernetes": {
-      "command": "/path/to/kai"
-    }
-  }
-}
-```
+<br>
 
-### Continue
+OpenAI's [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
+lets ChatGPT reach Kai without opening your machine to the internet.
 
-Add to your Continue configuration (`~/.continue/config.json`):
+1. Create a tunnel in your [OpenAI settings](https://platform.openai.com/settings/organization/tunnels), and install `tunnel-client` from there.
+2. Start it with your own API key and tunnel ID, and leave it running:
 
-```json
-{
-  "experimental": {
-    "modelContextProtocolServers": [
-      {
-        "transport": {
-          "type": "stdio",
-          "command": "/path/to/kai"
-        }
-      }
-    ]
-  }
-}
-```
+   ```sh
+   export CONTROL_PLANE_API_KEY="sk-..."
+   tunnel-client init --sample sample_mcp_stdio_local --profile kai \
+     --tunnel-id tunnel_... \
+     --mcp-command "kai -read-only -kubeconfig $HOME/.kube/kai.yaml"
+   tunnel-client run --profile kai
+   ```
 
-### HTTP Mode (web clients, remote use)
+3. In [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+**, then **Add custom MCP server**. Select **Tunnel** and **No authentication**.
 
-For non-stdio clients, run the streamable HTTP transport:
+Anyone who can use the tunnel can use Kai, so share it with care.
 
-```sh
-kai -transport=streamable-http -sse-addr=:8080
-```
+</details>
 
-The MCP endpoint is `http://localhost:8080/mcp`. Health probes are at `/healthz`
-and `/readyz`, and Prometheus metrics at `/metrics`. The legacy SSE transport
-(`-transport=sse-legacy`, endpoint `/sse`) still works but is deprecated.
+<details>
+<summary><b>Devin</b></summary>
 
-#### Securing HTTP mode
+<br>
 
-Anyone who can reach the MCP endpoint acts with Kai's cluster permissions. Set a
-token, and keep the listener on loopback unless other hosts need it:
+1. [Run Kai as a server](#share-kai-with-your-team) with a token, at an HTTPS address that Devin can reach.
+2. In Devin, open [Customize → MCPs](https://app.devin.ai/customize?tab=mcps), choose **+**, then **New MCP**.
+3. Select **HTTP** and enter your address, ending in `/mcp`. Under **Authorization header**, enter `Bearer <your token>`.
+
+</details>
+
+Using something else? Any app that supports MCP can run Kai. Look for "MCP servers" in
+its settings.
+
+## Stay in control
+
+Your assistant decides which tools to use, so give Kai only the access it needs:
+
+| To do this | Start Kai with |
+| --- | --- |
+| Look, but never change anything | `-read-only` |
+| Stay inside certain namespaces | `-namespaces=team-a,team-b` |
+| Turn off specific tools | `-disable-tools=drain_node,delete_namespace` |
+
+Kai checks the first two on every request it sends to Kubernetes. They work alongside your cluster's own permissions (RBAC) and don't replace them.
+
+Run `kai -help` to see every option.
+
+## Share Kai with your team
+
+### As a server
+
+Kai can also run as a web server that several people or apps connect to. Protect it with
+a token:
 
 ```sh
 export KAI_AUTH_TOKEN="$(openssl rand -hex 32)"
 kai -transport=streamable-http -sse-addr=127.0.0.1:8080
 ```
 
-Clients then send `Authorization: Bearer <token>`. Use TLS (`-tls-cert`,
-`-tls-key`) or a TLS-terminating proxy off loopback. Web pages may only call Kai
-from this machine (`localhost`). To allow others, list every origin you need with
-`-allowed-origins`.
+Apps connect to `http://127.0.0.1:8080/mcp` and send the header
+`Authorization: Bearer <your token>`.
 
-### Limiting What Kai Can Do
+> [!WARNING]
+> Without a token, anyone who can reach Kai can do whatever Kai can do. If it's
+> reachable from other machines, use HTTPS too: set `-tls-cert` and `-tls-key`, or put
+> it behind a proxy.
 
-An LLM decides which tools to call, so give Kai only the access it needs:
+### Inside your cluster
 
-```sh
-kai -read-only                                   # look, never touch
-kai -namespaces=team-a,team-b                    # stay inside these namespaces
-kai -disable-tools=drain_node,delete_namespace   # drop specific tools
-```
-
-`-read-only` and `-namespaces` are enforced on every Kubernetes API request, so
-they also cover `apply_yaml` and custom resources. With `-namespaces`,
-cluster-scoped resources (nodes, cluster roles, CRDs) and all-namespace queries
-are refused. These flags complement RBAC; they do not replace it.
-
-### Custom Kubeconfig
-
-By default, Kai loads the same files as kubectl: those listed in `KUBECONFIG`, or `~/.kube/config`. You can specify a different kubeconfig:
-
-```sh
-kai -kubeconfig=/path/to/custom/kubeconfig -context=my-cluster
-```
-
-### Running Inside a Kubernetes Cluster
-
-When deploying Kai inside a Kubernetes cluster, use the `-in-cluster` flag to automatically use the pod's service account credentials:
-
-```sh
-kai -in-cluster -transport=streamable-http -sse-addr=:8080
-```
-
-[`deploy/base`](./deploy/base) runs Kai read-only, with a bearer token, a scoped ClusterRole, a NetworkPolicy and a locked-down container:
+This sets Kai up as read-only, with a token and limited permissions:
 
 ```sh
 kubectl create namespace kai
 kubectl -n kai create secret generic kai-auth --from-literal=token="$(openssl rand -hex 32)"
-kubectl apply -k deploy/base
-kubectl label namespace <client-namespace> kai.basebandit.github.io/client=true
+kubectl apply -k "https://github.com/basebandit/kai/deploy/base?ref=v1.3.1"
 ```
 
-To let Kai change workloads, apply `deploy/overlays/read-write` instead.
+Only namespaces you label can connect, at `http://kai.kai:8080/mcp`:
 
-#### With kagent
-
-[kmcp](https://kagent.dev/docs/kmcp/quickstart) (from [kagent](https://kagent.dev)) manages MCP servers as `MCPServer` resources:
-
-```yaml
-apiVersion: kagent.dev/v1alpha1
-kind: MCPServer
-metadata:
-  name: kai
-spec:
-  transportType: http
-  httpTransport:
-    targetPort: 8080
-    path: /mcp
-  deployment:
-    image: ghcr.io/basebandit/kai:v1.3.1
-    port: 8080
-    cmd: /kai
-    args: ["-in-cluster", "-transport=streamable-http", "-sse-addr=:8080"]
-    serviceAccountName: kai
+```sh
+kubectl label namespace <your-namespace> kai.basebandit.github.io/client=true
 ```
 
-kmcp creates the Deployment and Service for you. The service account needs RBAC for the resources Kai manages — broad `get`/`list`/`watch`, plus `create`/`update`/`delete` where you use mutating tools. See the [kmcp deploy guide](https://kagent.dev/docs/kmcp/deploy/server).
+To let Kai make changes, use [`deploy/overlays/read-write`](./deploy/overlays/read-write)
+instead. If you use [kagent](https://kagent.dev), start from
+[this example](./deploy/kagent/kai.example.yaml).
 
-Runnable example: [`deploy/kagent/kai.example.yaml`](./deploy/kagent/kai.example.yaml) (read-only).
+## Get involved
 
-## Usage Examples
+Found a bug or have an idea? [Open an issue](https://github.com/basebandit/kai/issues/new/choose).
+If you'd like to contribute code, the [contributing guide](./CONTRIBUTING.md) shows you
+how to start.
 
-Once configured, you can interact with your cluster using natural language:
-
-- "List all pods in the default namespace"
-- "Create a deployment named nginx with 3 replicas using the nginx:latest image"
-- "Show me the logs for pod my-app"
-- "Delete the service named backend"
-- "Create a cronjob that runs every 5 minutes"
-- "Create an ingress for my-app with TLS enabled"
-- "Port forward service nginx on port 8080:80"
-- "Apply this manifest: <paste YAML>"
-
-## Contributing
-
-Contributions are welcome! Please see our contributing guidelines for more information.
-
-## License
-
-This project is licensed under the MIT License.
-
----
-
-![Kubernetes MCP Server](./claude_desktop.png)
+Kai is free to use under the [MIT License](./LICENSE).
