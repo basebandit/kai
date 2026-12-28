@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.basebandit/kai",
+  "title": "Kai",
+  "description": "Manage Kubernetes workloads, networking, config, storage, RBAC, CRDs and manifests",
+  "websiteUrl": "https://github.com/basebandit/kai",
+  "repository": {
+    "url": "https://github.com/basebandit/kai",
+    "source": "github"
+  },
+  "version": "1.3.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/basebandit/kai:v1.3.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--mount",
+          "description": "Makes your kubeconfig available in the container, read-only",
+          "value": "type=bind,src={kubeconfig},dst=/kubeconfig,readonly",
+          "isRequired": true,
+          "variables": {
+            "kubeconfig": {
+              "description": "Absolute path of your kubeconfig file",
+              "format": "filepath",
+              "isRequired": true
+            }
+          }
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "-kubeconfig",
+          "value": "/kubeconfig"
+        }
+      ]
+    }
+  ]
+}
