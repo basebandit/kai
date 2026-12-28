@@ -169,11 +169,6 @@ func (s *Secret) Delete(ctx context.Context, cm kai.ClusterManager) (string, err
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.CoreV1().Secrets(s.Namespace).Get(timeoutCtx, s.Name, metav1.GetOptions{})
-	if err != nil {
-		return result, fmt.Errorf("Secret %q not found in namespace %q: %w", s.Name, s.Namespace, err)
-	}
-
 	deleteOptions := metav1.DeleteOptions{}
 	err = client.CoreV1().Secrets(s.Namespace).Delete(timeoutCtx, s.Name, deleteOptions)
 	if err != nil {
@@ -186,6 +181,10 @@ func (s *Secret) Delete(ctx context.Context, cm kai.ClusterManager) (string, err
 
 // Update modifies an existing Secret with the provided data.
 func (s *Secret) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return s.tryUpdate(ctx, cm) })
+}
+
+func (s *Secret) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	if s.Name == "" {

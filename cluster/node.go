@@ -81,7 +81,12 @@ func (n *Node) Uncordon(ctx context.Context, cm kai.ClusterManager) (string, err
 	return n.setSchedulable(ctx, cm, false)
 }
 
+// setSchedulable updates the Node, retrying when it changes in between.
 func (n *Node) setSchedulable(ctx context.Context, cm kai.ClusterManager, unschedulable bool) (string, error) {
+	return retryOnConflict(func() (string, error) { return n.trySetSchedulable(ctx, cm, unschedulable) })
+}
+
+func (n *Node) trySetSchedulable(ctx context.Context, cm kai.ClusterManager, unschedulable bool) (string, error) {
 	if err := n.validate(); err != nil {
 		return "", err
 	}

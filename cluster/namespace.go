@@ -191,15 +191,6 @@ func (n *Namespace) Delete(ctx context.Context, cm kai.ClusterManager) (string, 
 	defer cancel()
 
 	if n.Name != "" {
-		_, err = client.CoreV1().Namespaces().Get(timeoutCtx, n.Name, metav1.GetOptions{})
-		if err != nil {
-			slog.Warn("namespace check failed for delete",
-				slog.String("name", n.Name),
-				slog.String("error", err.Error()),
-			)
-			return result, fmt.Errorf("failed to find namespace %q: %w", n.Name, err)
-		}
-
 		deleteOptions := metav1.DeleteOptions{}
 		err = client.CoreV1().Namespaces().Delete(timeoutCtx, n.Name, deleteOptions)
 		if err != nil {
@@ -286,6 +277,10 @@ func (n *Namespace) Delete(ctx context.Context, cm kai.ClusterManager) (string, 
 
 // Update updates an existing namespace
 func (n *Namespace) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return n.tryUpdate(ctx, cm) })
+}
+
+func (n *Namespace) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()

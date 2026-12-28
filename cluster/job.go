@@ -290,16 +290,6 @@ func (j *Job) Delete(ctx context.Context, cm kai.ClusterManager) (string, error)
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.BatchV1().Jobs(j.Namespace).Get(timeoutCtx, j.Name, metav1.GetOptions{})
-	if err != nil {
-		slog.Warn("Job not found for delete",
-			slog.String("name", j.Name),
-			slog.String("namespace", j.Namespace),
-			slog.String("error", err.Error()),
-		)
-		return result, fmt.Errorf("Job %q not found in namespace %q: %w", j.Name, j.Namespace, err)
-	}
-
 	propagationPolicy := metav1.DeletePropagationBackground
 	deleteOptions := metav1.DeleteOptions{
 		PropagationPolicy: &propagationPolicy,
@@ -326,6 +316,10 @@ func (j *Job) Delete(ctx context.Context, cm kai.ClusterManager) (string, error)
 
 // Update updates mutable fields of an existing Job
 func (j *Job) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return j.tryUpdate(ctx, cm) })
+}
+
+func (j *Job) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	if j.Name == "" {

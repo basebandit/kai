@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -79,17 +80,11 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 
 	// Set service type if specified
 	if s.Type != "" {
-		validTypes := map[string]corev1.ServiceType{
-			"ClusterIP":    corev1.ServiceTypeClusterIP,
-			"NodePort":     corev1.ServiceTypeNodePort,
-			"LoadBalancer": corev1.ServiceTypeLoadBalancer,
-			"ExternalName": corev1.ServiceTypeExternalName,
+		serviceType, err := toServiceType(s.Type)
+		if err != nil {
+			return result, err
 		}
-		if serviceType, ok := validTypes[s.Type]; ok {
-			service.Spec.Type = serviceType
-		} else {
-			return result, fmt.Errorf("invalid service type: %s", s.Type)
-		}
+		service.Spec.Type = serviceType
 	}
 
 	// Set ClusterIP if specified
@@ -109,69 +104,26 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 
 	// Set SessionAffinity if specified
 	if s.SessionAffinity != "" {
-		validAffinity := map[string]corev1.ServiceAffinity{
-			"None":     corev1.ServiceAffinityNone,
-			"ClientIP": corev1.ServiceAffinityClientIP,
+		affinity, err := toAffinity(s.SessionAffinity)
+		if err != nil {
+			return result, err
 		}
-		if affinity, ok := validAffinity[s.SessionAffinity]; ok {
-			service.Spec.SessionAffinity = affinity
-		} else {
-			return result, fmt.Errorf("invalid session affinity: %s", s.SessionAffinity)
-		}
+		service.Spec.SessionAffinity = affinity
 	}
 
 	// Set ports if specified
 	if len(s.Ports) > 0 {
-		servicePorts := make([]corev1.ServicePort, 0, len(s.Ports))
+		nodePortAllowed := service.Spec.Type == corev1.ServiceTypeNodePort || service.Spec.Type == corev1.ServiceTypeLoadBalancer
 		for _, port := range s.Ports {
-			servicePort := corev1.ServicePort{
-				Port:     port.Port,
-				Protocol: corev1.ProtocolTCP, // Default to TCP
+			if port.NodePort != 0 && !nodePortAllowed {
+				return result, fmt.Errorf("nodePort can only be specified for NodePort or LoadBalancer service types")
 			}
-
-			if port.Name != "" {
-				servicePort.Name = port.Name
+			servicePort, err := toServicePort(port)
+			if err != nil {
+				return result, err
 			}
-
-			if port.NodePort != 0 {
-				if service.Spec.Type != corev1.ServiceTypeNodePort && service.Spec.Type != corev1.ServiceTypeLoadBalancer {
-					return result, fmt.Errorf("nodePort can only be specified for NodePort or LoadBalancer service types")
-				}
-				servicePort.NodePort = port.NodePort
-			}
-
-			// Set protocol if specified
-			if port.Protocol != "" {
-				protocol := corev1.Protocol(strings.ToUpper(port.Protocol))
-				if protocol == corev1.ProtocolTCP || protocol == corev1.ProtocolUDP || protocol == corev1.ProtocolSCTP {
-					servicePort.Protocol = protocol
-				} else {
-					return result, fmt.Errorf("invalid protocol: %s", port.Protocol)
-				}
-			}
-
-			// Set targetPort if specified
-			if port.TargetPort != nil {
-				switch v := port.TargetPort.(type) {
-				case int32:
-					servicePort.TargetPort = intstr.FromInt(int(v))
-				case int:
-					servicePort.TargetPort = intstr.FromInt(v)
-				case float64:
-					servicePort.TargetPort = intstr.FromInt(int(v))
-				case string:
-					servicePort.TargetPort = intstr.FromString(v)
-				default:
-					return result, fmt.Errorf("unsupported targetPort type: %T", v)
-				}
-			} else {
-				// Default targetPort to the same as port
-				servicePort.TargetPort = intstr.FromInt(int(port.Port))
-			}
-
-			servicePorts = append(servicePorts, servicePort)
+			service.Spec.Ports = append(service.Spec.Ports, servicePort)
 		}
-		service.Spec.Ports = servicePorts
 	} else {
 		return result, errors.New("at least one port must be specified")
 	}
@@ -322,12 +274,6 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 	}
 
 	if s.Name != "" {
-		// Check if the service exists first
-		_, err = client.CoreV1().Services(s.Namespace).Get(timeoutCtx, s.Name, metav1.GetOptions{})
-		if err != nil {
-			return result, fmt.Errorf("failed to find service %q in namespace %q: %w", s.Name, s.Namespace, err)
-		}
-
 		// Delete the specific service
 		deleteOptions := metav1.DeleteOptions{}
 		err = client.CoreV1().Services(s.Namespace).Delete(timeoutCtx, s.Name, deleteOptions)
@@ -450,6 +396,10 @@ func (s *Service) validate() error {
 
 // Update updates an existing service in the cluster
 func (s *Service) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return s.tryUpdate(ctx, cm) })
+}
+
+func (s *Service) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -465,102 +415,8 @@ func (s *Service) Update(ctx context.Context, cm kai.ClusterManager) (string, er
 		return result, fmt.Errorf("failed to get service: %w", err)
 	}
 
-	if len(s.Labels) > 0 {
-		if service.Labels == nil {
-			service.Labels = make(map[string]string)
-		}
-		for k, v := range convertToStringMap(s.Labels) {
-			service.Labels[k] = v
-		}
-	}
-
-	if len(s.Selector) > 0 {
-		service.Spec.Selector = convertToStringMap(s.Selector)
-	}
-
-	if s.Type != "" {
-		validTypes := map[string]corev1.ServiceType{
-			"ClusterIP":    corev1.ServiceTypeClusterIP,
-			"NodePort":     corev1.ServiceTypeNodePort,
-			"LoadBalancer": corev1.ServiceTypeLoadBalancer,
-			"ExternalName": corev1.ServiceTypeExternalName,
-		}
-		if serviceType, ok := validTypes[s.Type]; ok {
-			service.Spec.Type = serviceType
-		} else {
-			return result, fmt.Errorf("invalid service type: %s", s.Type)
-		}
-	}
-
-	if s.ClusterIP != "" {
-		service.Spec.ClusterIP = s.ClusterIP
-	}
-
-	if s.ExternalName != "" {
-		service.Spec.ExternalName = s.ExternalName
-	}
-
-	if len(s.ExternalIPs) > 0 {
-		service.Spec.ExternalIPs = s.ExternalIPs
-	}
-
-	if s.SessionAffinity != "" {
-		validAffinity := map[string]corev1.ServiceAffinity{
-			"None":     corev1.ServiceAffinityNone,
-			"ClientIP": corev1.ServiceAffinityClientIP,
-		}
-		if affinity, ok := validAffinity[s.SessionAffinity]; ok {
-			service.Spec.SessionAffinity = affinity
-		} else {
-			return result, fmt.Errorf("invalid session affinity: %s", s.SessionAffinity)
-		}
-	}
-
-	if len(s.Ports) > 0 {
-		servicePorts := make([]corev1.ServicePort, 0, len(s.Ports))
-		for _, port := range s.Ports {
-			servicePort := corev1.ServicePort{
-				Port:     port.Port,
-				Protocol: corev1.ProtocolTCP,
-			}
-
-			if port.Name != "" {
-				servicePort.Name = port.Name
-			}
-
-			if port.NodePort != 0 {
-				servicePort.NodePort = port.NodePort
-			}
-
-			if port.Protocol != "" {
-				protocol := corev1.Protocol(strings.ToUpper(port.Protocol))
-				if protocol == corev1.ProtocolTCP || protocol == corev1.ProtocolUDP || protocol == corev1.ProtocolSCTP {
-					servicePort.Protocol = protocol
-				} else {
-					return result, fmt.Errorf("invalid protocol: %s", port.Protocol)
-				}
-			}
-
-			if port.TargetPort != nil {
-				switch v := port.TargetPort.(type) {
-				case int32:
-					servicePort.TargetPort = intstr.FromInt(int(v))
-				case int:
-					servicePort.TargetPort = intstr.FromInt(v)
-				case float64:
-					servicePort.TargetPort = intstr.FromInt(int(v))
-				case string:
-					servicePort.TargetPort = intstr.FromString(v)
-				default:
-					return result, fmt.Errorf("unsupported targetPort type: %T", v)
-				}
-			} else {
-				servicePort.TargetPort = intstr.FromInt(int(port.Port))
-			}
-
-			servicePorts = append(servicePorts, servicePort)
-		}
-		service.Spec.Ports = servicePorts
+	if err := s.applyTo(service); err != nil {
+		return result, err
 	}
 
 	updatedService, err := client.CoreV1().Services(s.Namespace).Update(timeoutCtx, service, metav1.UpdateOptions{})
@@ -574,6 +430,10 @@ func (s *Service) Update(ctx context.Context, cm kai.ClusterManager) (string, er
 
 // Patch applies a partial update to an existing service
 func (s *Service) Patch(ctx context.Context, cm kai.ClusterManager, patchData map[string]interface{}) (string, error) {
+	return retryOnConflict(func() (string, error) { return s.tryPatch(ctx, cm, patchData) })
+}
+
+func (s *Service) tryPatch(ctx context.Context, cm kai.ClusterManager, patchData map[string]interface{}) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -589,46 +449,8 @@ func (s *Service) Patch(ctx context.Context, cm kai.ClusterManager, patchData ma
 		return result, fmt.Errorf("failed to get service: %w", err)
 	}
 
-	if labels, ok := patchData["labels"].(map[string]interface{}); ok {
-		if service.Labels == nil {
-			service.Labels = make(map[string]string)
-		}
-		for k, v := range convertToStringMap(labels) {
-			service.Labels[k] = v
-		}
-	}
-
-	if selector, ok := patchData["selector"].(map[string]interface{}); ok {
-		if service.Spec.Selector == nil {
-			service.Spec.Selector = make(map[string]string)
-		}
-		for k, v := range convertToStringMap(selector) {
-			service.Spec.Selector[k] = v
-		}
-	}
-
-	if serviceType, ok := patchData["type"].(string); ok {
-		validTypes := map[string]corev1.ServiceType{
-			"ClusterIP":    corev1.ServiceTypeClusterIP,
-			"NodePort":     corev1.ServiceTypeNodePort,
-			"LoadBalancer": corev1.ServiceTypeLoadBalancer,
-			"ExternalName": corev1.ServiceTypeExternalName,
-		}
-		if st, ok := validTypes[serviceType]; ok {
-			service.Spec.Type = st
-		} else {
-			return result, fmt.Errorf("invalid service type: %s", serviceType)
-		}
-	}
-
-	if externalIPs, ok := patchData["externalIPs"].([]interface{}); ok {
-		ips := make([]string, 0, len(externalIPs))
-		for _, ip := range externalIPs {
-			if ipStr, ok := ip.(string); ok {
-				ips = append(ips, ipStr)
-			}
-		}
-		service.Spec.ExternalIPs = ips
+	if err := patchService(service, patchData); err != nil {
+		return result, err
 	}
 
 	updatedService, err := client.CoreV1().Services(s.Namespace).Update(timeoutCtx, service, metav1.UpdateOptions{})
@@ -638,4 +460,128 @@ func (s *Service) Patch(ctx context.Context, cm kai.ClusterManager, patchData ma
 
 	result = fmt.Sprintf("Service %q patched successfully in namespace %q", updatedService.Name, updatedService.Namespace)
 	return result, nil
+}
+
+// applyTo changes service to the values set in s.
+func (s *Service) applyTo(service *corev1.Service) error {
+	if len(s.Labels) > 0 {
+		mergeLabels(&service.Labels, convertToStringMap(s.Labels))
+	}
+	if len(s.Selector) > 0 {
+		service.Spec.Selector = convertToStringMap(s.Selector)
+	}
+	if s.Type != "" {
+		serviceType, err := toServiceType(s.Type)
+		if err != nil {
+			return err
+		}
+		service.Spec.Type = serviceType
+	}
+	if s.SessionAffinity != "" {
+		affinity, err := toAffinity(s.SessionAffinity)
+		if err != nil {
+			return err
+		}
+		service.Spec.SessionAffinity = affinity
+	}
+	service.Spec.ClusterIP = cmp.Or(s.ClusterIP, service.Spec.ClusterIP)
+	service.Spec.ExternalName = cmp.Or(s.ExternalName, service.Spec.ExternalName)
+	if len(s.ExternalIPs) > 0 {
+		service.Spec.ExternalIPs = s.ExternalIPs
+	}
+	return s.applyPorts(service)
+}
+
+// applyPorts replaces all ports when s has any.
+func (s *Service) applyPorts(service *corev1.Service) error {
+	if len(s.Ports) == 0 {
+		return nil
+	}
+	ports := make([]corev1.ServicePort, 0, len(s.Ports))
+	for _, port := range s.Ports {
+		servicePort, err := toServicePort(port)
+		if err != nil {
+			return err
+		}
+		ports = append(ports, servicePort)
+	}
+	service.Spec.Ports = ports
+	return nil
+}
+
+// patchService changes only the fields present in patch.
+func patchService(service *corev1.Service, patch map[string]interface{}) error {
+	if labels, ok := patch["labels"].(map[string]interface{}); ok {
+		mergeLabels(&service.Labels, convertToStringMap(labels))
+	}
+	if selector, ok := patch["selector"].(map[string]interface{}); ok {
+		mergeLabels(&service.Spec.Selector, convertToStringMap(selector))
+	}
+	if name, ok := patch["type"].(string); ok {
+		serviceType, err := toServiceType(name)
+		if err != nil {
+			return err
+		}
+		service.Spec.Type = serviceType
+	}
+	if externalIPs, ok := patch["externalIPs"].([]interface{}); ok {
+		service.Spec.ExternalIPs = make([]string, 0, len(externalIPs))
+		for _, ip := range externalIPs {
+			if s, ok := ip.(string); ok {
+				service.Spec.ExternalIPs = append(service.Spec.ExternalIPs, s)
+			}
+		}
+	}
+	return nil
+}
+
+func toServiceType(name string) (corev1.ServiceType, error) {
+	switch t := corev1.ServiceType(name); t {
+	case corev1.ServiceTypeClusterIP, corev1.ServiceTypeNodePort, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeExternalName:
+		return t, nil
+	default:
+		return "", fmt.Errorf("invalid service type: %s", name)
+	}
+}
+
+func toAffinity(name string) (corev1.ServiceAffinity, error) {
+	switch a := corev1.ServiceAffinity(name); a {
+	case corev1.ServiceAffinityNone, corev1.ServiceAffinityClientIP:
+		return a, nil
+	default:
+		return "", fmt.Errorf("invalid session affinity: %s", name)
+	}
+}
+
+// toServicePort defaults to TCP and to a target port equal to the port.
+func toServicePort(port ServicePort) (corev1.ServicePort, error) {
+	servicePort := corev1.ServicePort{
+		Name:       port.Name,
+		Port:       port.Port,
+		NodePort:   port.NodePort,
+		Protocol:   corev1.ProtocolTCP,
+		TargetPort: intstr.FromInt32(port.Port),
+	}
+	if port.Protocol != "" {
+		protocol, ok := parseProtocol(port.Protocol)
+		if !ok {
+			return servicePort, fmt.Errorf("invalid protocol: %s", port.Protocol)
+		}
+		servicePort.Protocol = protocol
+	}
+
+	switch v := port.TargetPort.(type) {
+	case nil:
+	case int32:
+		servicePort.TargetPort = intstr.FromInt32(v)
+	case int:
+		servicePort.TargetPort = intstr.FromInt(v)
+	case float64:
+		servicePort.TargetPort = intstr.FromInt(int(v))
+	case string:
+		servicePort.TargetPort = intstr.FromString(v)
+	default:
+		return servicePort, fmt.Errorf("unsupported targetPort type: %T", v)
+	}
+	return servicePort, nil
 }

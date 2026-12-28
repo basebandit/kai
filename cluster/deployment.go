@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/basebandit/kai"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -223,6 +226,10 @@ func (d *Deployment) Get(ctx context.Context, cm kai.ClusterManager) (string, er
 
 // Update updates an existing deployment in the cluster
 func (d *Deployment) Update(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryUpdate(ctx, cm) })
+}
+
+func (d *Deployment) tryUpdate(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	slog.Debug("deployment update requested",
@@ -260,219 +267,13 @@ func (d *Deployment) Update(ctx context.Context, cm kai.ClusterManager) (string,
 		return result, fmt.Errorf("failed to get deployment: %w", err)
 	}
 
-	// Update replicas if specified
-	if d.Replicas > 0 {
-		replicas := int32(d.Replicas)
-		deployment.Spec.Replicas = &replicas
-	}
-
-	// Update image if specified
-	if d.Image != "" {
-		// Find the container with the same name as the deployment or the first container
-		containerIndex := -1
-		for i, container := range deployment.Spec.Template.Spec.Containers {
-			if container.Name == d.Name || i == 0 {
-				containerIndex = i
-				break
-			}
-		}
-
-		if containerIndex >= 0 {
-			deployment.Spec.Template.Spec.Containers[containerIndex].Image = d.Image
-		} else {
-			slog.Warn("no suitable container found to update image",
-				slog.String("name", d.Name),
-				slog.String("namespace", namespace),
-			)
-			return result, fmt.Errorf("no suitable container found to update image")
-		}
-	}
-
-	// Update labels if specified
-	if d.Labels != nil {
-		// Convert to string map
-		labels := make(map[string]string)
-		for k, v := range d.Labels {
-			if strVal, ok := v.(string); ok {
-				labels[k] = strVal
-			} else if strVal, ok := fmt.Sprintf("%v", v), true; ok {
-				labels[k] = strVal
-			}
-		}
-
-		// Update deployment labels
-		if deployment.Labels == nil {
-			deployment.Labels = make(map[string]string)
-		}
-		for k, v := range labels {
-			deployment.Labels[k] = v
-		}
-
-		// Update template labels
-		if deployment.Spec.Template.Labels == nil {
-			deployment.Spec.Template.Labels = make(map[string]string)
-		}
-		for k, v := range labels {
-			deployment.Spec.Template.Labels[k] = v
-		}
-
-		// Update selector labels (carefully, as this is immutable for most fields)
-		// Only add new labels, don't modify existing ones
-		if deployment.Spec.Selector.MatchLabels == nil {
-			deployment.Spec.Selector.MatchLabels = make(map[string]string)
-		}
-		for k, v := range labels {
-			if _, exists := deployment.Spec.Selector.MatchLabels[k]; !exists {
-				deployment.Spec.Selector.MatchLabels[k] = v
-			}
-		}
-	}
-
-	// Update environment variables if specified
-	if len(d.Env) > 0 {
-		// Find the container with the same name as the deployment or the first container
-		containerIndex := -1
-		for i, container := range deployment.Spec.Template.Spec.Containers {
-			if container.Name == d.Name || i == 0 {
-				containerIndex = i
-				break
-			}
-		}
-
-		if containerIndex >= 0 {
-			// Convert env map to Kubernetes env vars
-			newEnvVars := make([]corev1.EnvVar, 0, len(d.Env))
-			for k, v := range d.Env {
-				if strVal, ok := v.(string); ok {
-					newEnvVars = append(newEnvVars, corev1.EnvVar{
-						Name:  k,
-						Value: strVal,
-					})
-				}
-			}
-
-			// Create a map of existing env vars for easy lookup
-			existingEnvVars := make(map[string]int)
-			for i, env := range deployment.Spec.Template.Spec.Containers[containerIndex].Env {
-				existingEnvVars[env.Name] = i
-			}
-
-			// Update or add environment variables
-			for _, env := range newEnvVars {
-				if i, exists := existingEnvVars[env.Name]; exists {
-					// Update existing env var
-					deployment.Spec.Template.Spec.Containers[containerIndex].Env[i] = env
-				} else {
-					// Add new env var
-					deployment.Spec.Template.Spec.Containers[containerIndex].Env = append(
-						deployment.Spec.Template.Spec.Containers[containerIndex].Env, env)
-				}
-			}
-		} else {
-			slog.Warn("no suitable container found to update environment variables",
-				slog.String("name", d.Name),
-				slog.String("namespace", namespace),
-			)
-			return result, fmt.Errorf("no suitable container found to update environment variables")
-		}
-	}
-
-	// Update container port if specified
-	if d.ContainerPort != "" {
-		// Find the container with the same name as the deployment or the first container
-		containerIndex := -1
-		for i, container := range deployment.Spec.Template.Spec.Containers {
-			if container.Name == d.Name || i == 0 {
-				containerIndex = i
-				break
-			}
-		}
-
-		if containerIndex >= 0 {
-			parts := strings.Split(d.ContainerPort, "/")
-			var portVal int32
-			if _, err := fmt.Sscanf(parts[0], "%d", &portVal); err == nil {
-				portDefinition := corev1.ContainerPort{
-					ContainerPort: portVal,
-				}
-
-				// Add protocol if specified
-				if len(parts) > 1 {
-					protocol := strings.ToUpper(parts[1])
-					if protocol == "TCP" || protocol == "UDP" || protocol == "SCTP" {
-						portDefinition.Protocol = corev1.Protocol(protocol)
-					}
-				} else {
-					// Default to TCP
-					portDefinition.Protocol = corev1.ProtocolTCP
-				}
-
-				// Check if we need to update an existing port or add a new one
-				portUpdated := false
-				for i, port := range deployment.Spec.Template.Spec.Containers[containerIndex].Ports {
-					if port.ContainerPort == portVal {
-						deployment.Spec.Template.Spec.Containers[containerIndex].Ports[i] = portDefinition
-						portUpdated = true
-						break
-					}
-				}
-
-				if !portUpdated {
-					deployment.Spec.Template.Spec.Containers[containerIndex].Ports = append(
-						deployment.Spec.Template.Spec.Containers[containerIndex].Ports, portDefinition)
-				}
-			}
-		} else {
-			slog.Warn("no suitable container found to update container port",
-				slog.String("name", d.Name),
-				slog.String("namespace", namespace),
-			)
-			return result, fmt.Errorf("no suitable container found to update container port")
-		}
-	}
-
-	// Update image pull policy if specified
-	if d.ImagePullPolicy != "" {
-		// Find the container with the same name as the deployment or the first container
-		containerIndex := -1
-		for i, container := range deployment.Spec.Template.Spec.Containers {
-			if container.Name == d.Name || i == 0 {
-				containerIndex = i
-				break
-			}
-		}
-
-		if containerIndex >= 0 {
-			validPolicies := map[string]corev1.PullPolicy{
-				"Always":       corev1.PullAlways,
-				"IfNotPresent": corev1.PullIfNotPresent,
-				"Never":        corev1.PullNever,
-			}
-			if policy, ok := validPolicies[d.ImagePullPolicy]; ok {
-				deployment.Spec.Template.Spec.Containers[containerIndex].ImagePullPolicy = policy
-			}
-		} else {
-			slog.Warn("no suitable container found to update image pull policy",
-				slog.String("name", d.Name),
-				slog.String("namespace", namespace),
-			)
-			return result, fmt.Errorf("no suitable container found to update image pull policy")
-		}
-	}
-
-	// Update image pull secrets if specified
-	if len(d.ImagePullSecrets) > 0 {
-		pullSecrets := make([]corev1.LocalObjectReference, 0, len(d.ImagePullSecrets))
-		for _, v := range d.ImagePullSecrets {
-			if strVal, ok := v.(string); ok && strVal != "" {
-				pullSecrets = append(pullSecrets, corev1.LocalObjectReference{
-					Name: strVal,
-				})
-			}
-		}
-		if len(pullSecrets) > 0 {
-			deployment.Spec.Template.Spec.ImagePullSecrets = pullSecrets
-		}
+	if err := d.applyTo(deployment); err != nil {
+		slog.Warn("cannot apply the deployment update",
+			slog.String("name", d.Name),
+			slog.String("namespace", namespace),
+			slog.String("error", err.Error()),
+		)
+		return result, err
 	}
 
 	// Update the deployment
@@ -497,6 +298,130 @@ func (d *Deployment) Update(ctx context.Context, cm kai.ClusterManager) (string,
 	}
 
 	return result, nil
+}
+
+// applyTo changes deployment to the values set in d.
+func (d *Deployment) applyTo(deployment *appsv1.Deployment) error {
+	if d.Replicas > 0 {
+		replicas := int32(d.Replicas)
+		deployment.Spec.Replicas = &replicas
+	}
+	if err := d.applyToContainer(deployment.Spec.Template.Spec.Containers); err != nil {
+		return err
+	}
+	if d.Labels != nil {
+		d.applyLabels(deployment)
+	}
+
+	var pullSecrets []corev1.LocalObjectReference
+	for _, v := range d.ImagePullSecrets {
+		if name, ok := v.(string); ok && name != "" {
+			pullSecrets = append(pullSecrets, corev1.LocalObjectReference{Name: name})
+		}
+	}
+	if len(pullSecrets) > 0 {
+		deployment.Spec.Template.Spec.ImagePullSecrets = pullSecrets
+	}
+	return nil
+}
+
+// applyLabels sets the labels on the deployment and its pods. The selector only
+// gains labels, because changing an existing one is not allowed.
+func (d *Deployment) applyLabels(deployment *appsv1.Deployment) {
+	labels := convertToStringMap(d.Labels)
+	mergeLabels(&deployment.Labels, labels)
+	mergeLabels(&deployment.Spec.Template.Labels, labels)
+
+	selector := maps.Clone(labels)
+	maps.Copy(selector, deployment.Spec.Selector.MatchLabels)
+	deployment.Spec.Selector.MatchLabels = selector
+}
+
+// applyToContainer updates the first container.
+func (d *Deployment) applyToContainer(containers []corev1.Container) error {
+	var field string
+	switch {
+	case d.Image != "":
+		field = "image"
+	case len(d.Env) > 0:
+		field = "environment variables"
+	case d.ContainerPort != "":
+		field = "container port"
+	case d.ImagePullPolicy != "":
+		field = "image pull policy"
+	default:
+		return nil
+	}
+	if len(containers) == 0 {
+		return fmt.Errorf("no suitable container found to update %s", field)
+	}
+
+	container := &containers[0]
+	if d.Image != "" {
+		container.Image = d.Image
+	}
+	setContainerEnv(container, d.Env)
+	setContainerPort(container, d.ContainerPort)
+	switch policy := corev1.PullPolicy(d.ImagePullPolicy); policy {
+	case corev1.PullAlways, corev1.PullIfNotPresent, corev1.PullNever:
+		container.ImagePullPolicy = policy
+	}
+	return nil
+}
+
+// setContainerEnv replaces variables that exist and adds the others.
+func setContainerEnv(container *corev1.Container, env map[string]interface{}) {
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		value, ok := env[name].(string)
+		if !ok {
+			continue
+		}
+		variable := corev1.EnvVar{Name: name, Value: value}
+		i := slices.IndexFunc(container.Env, func(e corev1.EnvVar) bool { return e.Name == name })
+		if i >= 0 {
+			container.Env[i] = variable
+		} else {
+			container.Env = append(container.Env, variable)
+		}
+	}
+}
+
+// setContainerPort sets a port given as "8080" or "8080/UDP".
+func setContainerPort(container *corev1.Container, spec string) {
+	number, protocol, hasProtocol := strings.Cut(spec, "/")
+	var port corev1.ContainerPort
+	if _, err := fmt.Sscanf(number, "%d", &port.ContainerPort); err != nil {
+		return
+	}
+	if !hasProtocol {
+		port.Protocol = corev1.ProtocolTCP
+	} else if p, ok := parseProtocol(protocol); ok {
+		port.Protocol = p
+	}
+
+	i := slices.IndexFunc(container.Ports, func(p corev1.ContainerPort) bool { return p.ContainerPort == port.ContainerPort })
+	if i >= 0 {
+		container.Ports[i] = port
+	} else {
+		container.Ports = append(container.Ports, port)
+	}
+}
+
+func parseProtocol(name string) (corev1.Protocol, bool) {
+	switch p := corev1.Protocol(strings.ToUpper(name)); p {
+	case corev1.ProtocolTCP, corev1.ProtocolUDP, corev1.ProtocolSCTP:
+		return p, true
+	default:
+		return "", false
+	}
+}
+
+// mergeLabels copies src into dst, creating dst when it is nil.
+func mergeLabels(dst *map[string]string, src map[string]string) {
+	if *dst == nil {
+		*dst = make(map[string]string, len(src))
+	}
+	maps.Copy(*dst, src)
 }
 
 // List lists deployments in the specified namespace or across all namespaces
@@ -637,6 +562,10 @@ func (d *Deployment) Delete(ctx context.Context, cm kai.ClusterManager) (string,
 
 // Scale adjusts the number of replicas for a deployment
 func (d *Deployment) Scale(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryScale(ctx, cm) })
+}
+
+func (d *Deployment) tryScale(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -765,6 +694,10 @@ func (d *Deployment) RolloutHistory(ctx context.Context, cm kai.ClusterManager) 
 
 // RolloutUndo rolls back a deployment to a previous revision
 func (d *Deployment) RolloutUndo(ctx context.Context, cm kai.ClusterManager, revision int64) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutUndo(ctx, cm, revision) })
+}
+
+func (d *Deployment) tryRolloutUndo(ctx context.Context, cm kai.ClusterManager, revision int64) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -813,6 +746,10 @@ func (d *Deployment) RolloutUndo(ctx context.Context, cm kai.ClusterManager, rev
 
 // RolloutRestart restarts a deployment
 func (d *Deployment) RolloutRestart(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutRestart(ctx, cm) })
+}
+
+func (d *Deployment) tryRolloutRestart(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -849,6 +786,10 @@ func (d *Deployment) RolloutRestart(ctx context.Context, cm kai.ClusterManager) 
 
 // RolloutPause pauses a deployment rollout
 func (d *Deployment) RolloutPause(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutPause(ctx, cm) })
+}
+
+func (d *Deployment) tryRolloutPause(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()
@@ -882,6 +823,10 @@ func (d *Deployment) RolloutPause(ctx context.Context, cm kai.ClusterManager) (s
 
 // RolloutResume resumes a paused deployment rollout
 func (d *Deployment) RolloutResume(ctx context.Context, cm kai.ClusterManager) (string, error) {
+	return retryOnConflict(func() (string, error) { return d.tryRolloutResume(ctx, cm) })
+}
+
+func (d *Deployment) tryRolloutResume(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	var result string
 
 	client, err := cm.GetCurrentClient()

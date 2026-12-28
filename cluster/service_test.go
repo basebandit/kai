@@ -806,7 +806,7 @@ func testDeleteService(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset(ns)
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "failed to find service",
+			expectedError: "failed to delete service",
 		},
 		{
 			name: "Namespace not found",
