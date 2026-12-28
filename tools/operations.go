@@ -38,7 +38,7 @@ func registerPortForwardTools(s kai.ServerInterface, pf PortForwarder) {
 			mcp.Description("Port mapping in format 'LOCAL:REMOTE' (e.g., '8080:80') or just 'PORT' for same local and remote"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -77,10 +77,7 @@ func startPortForwardHandler(pf PortForwarder) toolHandler {
 			return mcp.NewToolResultError("ports is required"), nil
 		}
 
-		namespace := ""
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			namespace = ns
-		}
+		namespace := request.GetString("namespace", "")
 
 		targetType, targetName, err := parseTarget(target)
 		if err != nil {

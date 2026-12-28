@@ -36,3 +36,10 @@ const (
 	errConnectionFailed = "connection failed"
 	errQuotaExceeded    = "failed to create deployment: resource quota exceeded"
 )
+
+// Messages that requiredString builds.
+const (
+	errMissingName  = "required parameter 'name' is missing"
+	errMissingImage = "required parameter 'image' is missing"
+	errEmptyImage   = "parameter 'image' must be a non-empty string"
+)

@@ -40,7 +40,7 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("storage",
 			mcp.Required(),
@@ -62,11 +62,11 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("List persistent volume claims in a namespace"),
 		readOnlyAnnotation("List PVCs"), pagingParams(),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	), listPVCHandler(cm))
 
@@ -77,7 +77,7 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	), getPVCHandler(cm))
 
@@ -88,7 +88,7 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	), deletePVCHandler(cm))
 
@@ -106,18 +106,6 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	), getStorageClassHandler(cm))
 }
 
-func requireName(request mcp.CallToolRequest) (string, *mcp.CallToolResult) {
-	nameArg, ok := request.GetArguments()["name"]
-	if !ok || nameArg == nil {
-		return "", mcp.NewToolResultError(errMissingName)
-	}
-	name, ok := nameArg.(string)
-	if !ok || name == "" {
-		return "", mcp.NewToolResultError(errEmptyName)
-	}
-	return name, nil
-}
-
 func listPVHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_persistent_volumes"))
@@ -132,9 +120,9 @@ func listPVHandler(cm kai.ClusterManager) toolHandler {
 
 func getPVHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		pv := cluster.PersistentVolume{Name: name}
 		result, err := pv.Get(ctx, cm)
@@ -147,9 +135,9 @@ func getPVHandler(cm kai.ClusterManager) toolHandler {
 
 func deletePVHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		pv := cluster.PersistentVolume{Name: name}
 		result, err := pv.Delete(ctx, cm)
@@ -163,23 +151,15 @@ func deletePVHandler(cm kai.ClusterManager) toolHandler {
 func createPVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_persistent_volume_claim"))
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		pvc := cluster.PersistentVolumeClaim{Name: name}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			pvc.Namespace = ns
-		}
-		if storage, ok := request.GetArguments()["storage"].(string); ok {
-			pvc.Storage = storage
-		}
-		if sc, ok := request.GetArguments()["storage_class"].(string); ok {
-			pvc.StorageClassName = sc
-		}
-		if vm, ok := request.GetArguments()["volume_mode"].(string); ok {
-			pvc.VolumeMode = vm
-		}
+		setArg(request, "namespace", &pvc.Namespace)
+		setArg(request, "storage", &pvc.Storage)
+		setArg(request, "storage_class", &pvc.StorageClassName)
+		setArg(request, "volume_mode", &pvc.VolumeMode)
 		if modes, ok := request.GetArguments()["access_modes"].([]interface{}); ok {
 			for _, m := range modes {
 				if s, ok := m.(string); ok {
@@ -199,17 +179,9 @@ func listPVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_persistent_volume_claims"))
 		pvc := cluster.PersistentVolumeClaim{Page: pageFromRequest(request)}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			pvc.Namespace = ns
-		}
-		allNamespaces := false
-		if all, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = all
-		}
-		labelSelector := ""
-		if ls, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = ls
-		}
+		setArg(request, "namespace", &pvc.Namespace)
+		allNamespaces, _ := request.GetArguments()["all_namespaces"].(bool)
+		labelSelector := request.GetString("label_selector", "")
 		result, err := pvc.List(ctx, cm, allNamespaces, labelSelector)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to list PVCs: %s", err.Error())), nil
@@ -220,14 +192,12 @@ func listPVCHandler(cm kai.ClusterManager) toolHandler {
 
 func getPVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		pvc := cluster.PersistentVolumeClaim{Name: name}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			pvc.Namespace = ns
-		}
+		setArg(request, "namespace", &pvc.Namespace)
 		result, err := pvc.Get(ctx, cm)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to get PVC: %s", err.Error())), nil
@@ -238,14 +208,12 @@ func getPVCHandler(cm kai.ClusterManager) toolHandler {
 
 func deletePVCHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		pvc := cluster.PersistentVolumeClaim{Name: name}
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			pvc.Namespace = ns
-		}
+		setArg(request, "namespace", &pvc.Namespace)
 		result, err := pvc.Delete(ctx, cm)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete PVC: %s", err.Error())), nil
@@ -268,9 +236,9 @@ func listStorageClassHandler(cm kai.ClusterManager) toolHandler {
 
 func getStorageClassHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		name, errResult := requireName(request)
-		if errResult != nil {
-			return errResult, nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 		sc := cluster.StorageClass{Name: name}
 		result, err := sc.Get(ctx, cm)

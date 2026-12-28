@@ -28,7 +28,7 @@ func RegisterHealthTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("Show CPU and memory usage per pod (requires metrics-server)"),
 		readOnlyAnnotation("Pod metrics"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithBoolean("all_namespaces"),
 	)
@@ -62,14 +62,8 @@ func nodeMetricsHandler(cm kai.ClusterManager) toolHandler {
 func podMetricsHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "pod_metrics"))
-		namespace := ""
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			namespace = ns
-		}
-		allNamespaces := false
-		if all, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			allNamespaces = all
-		}
+		namespace := request.GetString("namespace", "")
+		allNamespaces, _ := request.GetArguments()["all_namespaces"].(bool)
 
 		health := cluster.Health{}
 		result, err := health.PodMetrics(ctx, cm, namespace, allNamespaces)

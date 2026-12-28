@@ -143,10 +143,7 @@ func drainNodeHandler(cm kai.ClusterManager) toolHandler {
 		if v, ok := request.GetArguments()["ignore_daemonsets"].(bool); ok {
 			ignoreDaemonSets = v
 		}
-		deleteLocalData := false
-		if v, ok := request.GetArguments()["delete_local_data"].(bool); ok {
-			deleteLocalData = v
-		}
+		deleteLocalData, _ := request.GetArguments()["delete_local_data"].(bool)
 		gracePeriod := int64(-1)
 		if v, ok := request.GetArguments()["grace_period"].(float64); ok {
 			gracePeriod = int64(v)

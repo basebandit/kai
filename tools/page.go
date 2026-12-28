@@ -22,8 +22,6 @@ func pageFromRequest(request mcp.CallToolRequest) kai.Page {
 	if limit, ok := request.GetArguments()["limit"].(float64); ok && limit > 0 {
 		page.Limit = int64(limit)
 	}
-	if token, ok := request.GetArguments()["continue"].(string); ok {
-		page.Continue = token
-	}
+	setArg(request, "continue", &page.Continue)
 	return page
 }

@@ -192,7 +192,7 @@ func TestCreateIngressHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockIngressFactory, mockIngress *testmocks.MockIngress) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput: "Invalid rules",
+			expectedOutput: "invalid rules",
 		},
 		{
 			name: "Missing service name in path",
@@ -213,7 +213,7 @@ func TestCreateIngressHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockIngressFactory, mockIngress *testmocks.MockIngress) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput: "Invalid rules",
+			expectedOutput: "invalid rules",
 		},
 		{
 			name: "Create error",
@@ -544,7 +544,7 @@ func TestUpdateIngressHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockIngressFactory, mockIngress *testmocks.MockIngress) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput: "Invalid rules",
+			expectedOutput: "invalid rules",
 		},
 		{
 			name: "Update error",

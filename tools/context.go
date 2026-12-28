@@ -159,10 +159,7 @@ func loadKubeconfigHandler(cm kai.ClusterManager) toolHandler {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		path := ""
-		if pathArg, ok := request.GetArguments()["path"].(string); ok {
-			path = pathArg
-		}
+		path := request.GetString("path", "")
 
 		if err := cm.LoadKubeConfig(ctx, name, path); err != nil {
 			slog.Warn("failed to load kubeconfig", slog.String("context", name), slog.String("path", path), slog.String("error", err.Error()))
@@ -198,24 +195,14 @@ func deleteContextHandler(cm kai.ClusterManager) toolHandler {
 func renameContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "rename_context"))
-		oldNameArg, ok := request.GetArguments()["old_name"]
-		if !ok || oldNameArg == nil {
-			return mcp.NewToolResultError("required parameter 'old_name' is missing"), nil
+		oldName, err := requiredString(request, "old_name")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		oldName, ok := oldNameArg.(string)
-		if !ok || oldName == "" {
-			return mcp.NewToolResultError("parameter 'old_name' must be a non-empty string"), nil
-		}
-
-		newNameArg, ok := request.GetArguments()["new_name"]
-		if !ok || newNameArg == nil {
-			return mcp.NewToolResultError("required parameter 'new_name' is missing"), nil
-		}
-
-		newName, ok := newNameArg.(string)
-		if !ok || newName == "" {
-			return mcp.NewToolResultError("parameter 'new_name' must be a non-empty string"), nil
+		newName, err := requiredString(request, "new_name")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		if err := cm.RenameContext(oldName, newName); err != nil {

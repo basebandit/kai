@@ -51,7 +51,7 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithObject("data",
 			mcp.Description("Key-value pairs of configuration data"),
@@ -71,7 +71,7 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(getConfigMapTool, getConfigMapHandler(cm, factory))
@@ -81,10 +81,10 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 		readOnlyAnnotation("List configmaps"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 	s.AddTool(listConfigMapsTool, listConfigMapsHandler(cm, factory))
@@ -96,7 +96,7 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 	s.AddTool(deleteConfigMapTool, deleteConfigMapHandler(cm, factory))
@@ -108,7 +108,7 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithObject("data",
 			mcp.Description("New key-value pairs of configuration data (replaces existing data)"),
@@ -140,21 +140,10 @@ func configMapParamsFromRequest(request mcp.CallToolRequest, cm kai.ClusterManag
 		Namespace: namespace,
 	}
 
-	if dataArg, ok := request.GetArguments()["data"].(map[string]interface{}); ok {
-		params.Data = dataArg
-	}
-
-	if binaryDataArg, ok := request.GetArguments()["binary_data"].(map[string]interface{}); ok {
-		params.BinaryData = binaryDataArg
-	}
-
-	if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-		params.Labels = labelsArg
-	}
-
-	if annotationsArg, ok := request.GetArguments()["annotations"].(map[string]interface{}); ok {
-		params.Annotations = annotationsArg
-	}
+	setArg(request, "data", &params.Data)
+	setArg(request, "binary_data", &params.BinaryData)
+	setArg(request, "labels", &params.Labels)
+	setArg(request, "annotations", &params.Annotations)
 
 	return params, nil
 }
@@ -220,10 +209,7 @@ func listConfigMapsHandler(cm kai.ClusterManager, factory ConfigMapFactory) tool
 
 		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
-		var labelSelector string
-		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = labelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		params := kai.ConfigMapParams{
 			Namespace: namespace,

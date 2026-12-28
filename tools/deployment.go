@@ -2,7 +2,9 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"reflect"
 
 	"github.com/basebandit/kai"
 	"github.com/basebandit/kai/cluster"
@@ -51,10 +53,10 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 		readOnlyAnnotation("List deployments"), pagingParams(),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("label_selector",
-			mcp.Description("For example 'app=web,env=prod'"),
+			mcp.Description(descLabelSelector),
 		),
 	)
 
@@ -67,7 +69,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -80,7 +82,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("image",
 			mcp.Required(),
@@ -93,14 +95,14 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Description("Labels to apply to the deployment and pods"),
 		),
 		mcp.WithString("container_port",
-			mcp.Description("Container port to expose (format: 'port' or 'port/protocol')"),
+			mcp.Description(descContainerPort),
 		),
 		mcp.WithObject("env"),
 		mcp.WithArray("image_pull_secrets",
 			mcp.WithStringItems(),
 		),
 		mcp.WithString("image_pull_policy",
-			mcp.Description("Always, IfNotPresent or Never"),
+			mcp.Description(descPullPolicyValues),
 		),
 	)
 
@@ -113,7 +115,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -126,7 +128,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithString("image",
 			mcp.Description("New image for the first container"),
@@ -138,7 +140,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Description("Labels to add or update on the deployment and pods"),
 		),
 		mcp.WithString("container_port",
-			mcp.Description("Container port to expose (format: 'port' or 'port/protocol')"),
+			mcp.Description(descContainerPort),
 		),
 		mcp.WithObject("env",
 			mcp.Description("Variables to add or overwrite in the first container"),
@@ -147,7 +149,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.WithStringItems(),
 		),
 		mcp.WithString("image_pull_policy",
-			mcp.Description("Always, IfNotPresent or Never"),
+			mcp.Description(descPullPolicyValues),
 		),
 	)
 
@@ -160,7 +162,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -177,7 +179,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Description("Number of replicas to scale to"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -190,7 +192,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -203,7 +205,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -219,7 +221,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Description("Number from rollout_history_deployment (default: the previous revision)"),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -232,7 +234,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -245,7 +247,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -258,7 +260,7 @@ func RegisterDeploymentToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMan
 			mcp.Required(),
 		),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 	)
 
@@ -303,10 +305,7 @@ func listDeploymentsHandler(cm kai.ClusterManager, factory DeploymentFactory) to
 
 		namespace, allNamespaces := listScopeFromRequest(request, cm)
 
-		var labelSelector string
-		if labelSelectorArg, ok := request.GetArguments()["label_selector"].(string); ok {
-			labelSelector = labelSelectorArg
-		}
+		labelSelector := request.GetString("label_selector", "")
 
 		params := kai.DeploymentParams{
 			Namespace: namespace, // will be used if allNamespaces is false
@@ -365,164 +364,107 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) t
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_deployment"))
 
-		params := kai.DeploymentParams{
-			Replicas: 1, // Set default replica count to 1
-		}
-
-		name, err := nameFromRequest(request)
+		params, err := newDeploymentParams(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
-
-		imageArg, ok := request.GetArguments()["image"]
-		if !ok || imageArg == nil {
-			return mcp.NewToolResultError(errMissingImage), nil
-		}
-
-		image, ok := imageArg.(string)
-		if !ok || image == "" {
-			return mcp.NewToolResultError(errEmptyImage), nil
-		}
-
-		if replicasArg, ok := request.GetArguments()["replicas"].(float64); ok {
-			if err := validateReplicas(replicasArg); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			params.Replicas = replicasArg
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-		}
-
-		containerPort, err := containerPortFromRequest(request)
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		params.ContainerPort = containerPort
-
-		if envArg, ok := request.GetArguments()["env"].(map[string]interface{}); ok {
-			params.Env = envArg
-		}
-
-		if imagePullSecretsArg, ok := request.GetArguments()["image_pull_secrets"].([]interface{}); ok {
-			params.ImagePullSecrets = imagePullSecretsArg
-		}
-
-		if imagePullPolicyArg, ok := request.GetArguments()["image_pull_policy"].(string); ok {
-			errMsg := validateImagePullPolicy(imagePullPolicyArg)
-			if errMsg != nil {
-				return mcp.NewToolResultError(errMsg.Error()), nil
-			}
-			params.ImagePullPolicy = imagePullPolicyArg
-		}
-
-		namespace := namespaceFromRequest(request, cm)
-
-		params.Namespace = namespace
-		params.Image = image
-		params.Name = name
 
 		deployment := factory.NewDeployment(params)
-
-		resultText, err := deployment.Create(ctx, cm)
+		result, err := deployment.Create(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to create deployment",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		return mcp.NewToolResultText(resultText), nil
+		return mcp.NewToolResultText(result), nil
 	}
+}
+
+func newDeploymentParams(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.DeploymentParams, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return kai.DeploymentParams{}, err
+	}
+	image, err := requiredString(request, "image")
+	if err != nil {
+		return kai.DeploymentParams{}, err
+	}
+
+	params := kai.DeploymentParams{Name: name, Image: image, Replicas: 1}
+	if err := setDeploymentArgs(request, &params); err != nil {
+		return kai.DeploymentParams{}, err
+	}
+	params.Namespace = namespaceFromRequest(request, cm)
+	return params, nil
+}
+
+// setDeploymentArgs reads the optional arguments that create and update share.
+func setDeploymentArgs(request mcp.CallToolRequest, params *kai.DeploymentParams) error {
+	setArg(request, "replicas", &params.Replicas)
+	if err := validateReplicas(params.Replicas); err != nil {
+		return err
+	}
+
+	port, err := containerPortFromRequest(request)
+	if err != nil {
+		return err
+	}
+	params.ContainerPort = port
+
+	setArg(request, "labels", &params.Labels)
+	setArg(request, "env", &params.Env)
+	setArg(request, "image_pull_secrets", &params.ImagePullSecrets)
+	return setImagePullPolicy(request, &params.ImagePullPolicy)
 }
 
 func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "update_deployment"))
 
-		params := kai.DeploymentParams{}
-
-		name, err := nameFromRequest(request)
+		params, err := deploymentUpdateParams(request, cm)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
-		}
-
-		params.Name = name
-
-		namespace := namespaceFromRequest(request, cm)
-		params.Namespace = namespace
-
-		var hasUpdateParams bool
-
-		if imageArg, ok := request.GetArguments()["image"].(string); ok && imageArg != "" {
-			params.Image = imageArg
-			hasUpdateParams = true
-		}
-
-		if replicasArg, ok := request.GetArguments()["replicas"].(float64); ok {
-			if err := validateReplicas(replicasArg); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			if replicasArg == 0 {
-				return mcp.NewToolResultError("update_deployment cannot set replicas to 0; use scale_deployment"), nil
-			}
-			params.Replicas = replicasArg
-			hasUpdateParams = true
-		}
-
-		if labelsArg, ok := request.GetArguments()["labels"].(map[string]interface{}); ok {
-			params.Labels = labelsArg
-			hasUpdateParams = true
-		}
-
-		containerPort, err := containerPortFromRequest(request)
-		if err != nil {
-			return mcp.NewToolResultError(err.Error()), nil
-		}
-		if containerPort != "" {
-			params.ContainerPort = containerPort
-			hasUpdateParams = true
-		}
-
-		if envArg, ok := request.GetArguments()["env"].(map[string]interface{}); ok {
-			params.Env = envArg
-			hasUpdateParams = true
-		}
-
-		if imagePullSecretsArg, ok := request.GetArguments()["image_pull_secrets"].([]interface{}); ok {
-			params.ImagePullSecrets = imagePullSecretsArg
-			hasUpdateParams = true
-		}
-
-		if imagePullPolicyArg, ok := request.GetArguments()["image_pull_policy"].(string); ok {
-			errMsg := validateImagePullPolicy(imagePullPolicyArg)
-			if errMsg != nil {
-				return mcp.NewToolResultError(errMsg.Error()), nil
-			}
-			params.ImagePullPolicy = imagePullPolicyArg
-			hasUpdateParams = true
-		}
-
-		if !hasUpdateParams {
-			return mcp.NewToolResultError(errNoUpdateParams), nil
 		}
 
 		deployment := factory.NewDeployment(params)
-		resultText, err := deployment.Update(ctx, cm)
+		result, err := deployment.Update(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to update deployment",
-				slog.String("name", name),
-				slog.String("namespace", namespace),
+				slog.String("name", params.Name),
+				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 
-		return mcp.NewToolResultText(resultText), nil
+		return mcp.NewToolResultText(result), nil
 	}
+}
+
+func deploymentUpdateParams(request mcp.CallToolRequest, cm kai.ClusterManager) (kai.DeploymentParams, error) {
+	name, err := nameFromRequest(request)
+	if err != nil {
+		return kai.DeploymentParams{}, err
+	}
+	// Zero replicas would read as "not sent" further down.
+	if replicas, ok := request.GetArguments()["replicas"].(float64); ok && replicas == 0 {
+		return kai.DeploymentParams{}, errors.New("update_deployment cannot set replicas to 0; use scale_deployment")
+	}
+
+	target := kai.DeploymentParams{Name: name, Namespace: namespaceFromRequest(request, cm)}
+	params := target
+	setArg(request, "image", &params.Image)
+	if err := setDeploymentArgs(request, &params); err != nil {
+		return params, err
+	}
+	if reflect.DeepEqual(params, target) {
+		return params, errors.New(errNoUpdateParams)
+	}
+	return params, nil
 }
 
 func deleteDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) toolHandler {

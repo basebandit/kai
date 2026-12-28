@@ -16,7 +16,7 @@ func RegisterEventTools(s kai.ServerInterface, cm kai.ClusterManager) {
 		mcp.WithDescription("List Kubernetes events, optionally filtered by namespace, type or involved object"),
 		readOnlyAnnotation("List events"),
 		mcp.WithString("namespace",
-			mcp.Description("Defaults to the current namespace"),
+			mcp.Description(descNamespace),
 		),
 		mcp.WithBoolean("all_namespaces"),
 		mcp.WithString("type",
@@ -38,18 +38,10 @@ func listEventsHandler(cm kai.ClusterManager) toolHandler {
 
 		event := cluster.Event{}
 
-		if ns, ok := request.GetArguments()["namespace"].(string); ok {
-			event.Namespace = ns
-		}
-		if all, ok := request.GetArguments()["all_namespaces"].(bool); ok {
-			event.AllNamespaces = all
-		}
-		if t, ok := request.GetArguments()["type"].(string); ok {
-			event.Type = t
-		}
-		if obj, ok := request.GetArguments()["involved_object"].(string); ok {
-			event.InvolvedObject = obj
-		}
+		setArg(request, "namespace", &event.Namespace)
+		setArg(request, "all_namespaces", &event.AllNamespaces)
+		setArg(request, "type", &event.Type)
+		setArg(request, "involved_object", &event.InvolvedObject)
 		if limit, ok := request.GetArguments()["limit"].(float64); ok {
 			event.Limit = int64(limit)
 		}
