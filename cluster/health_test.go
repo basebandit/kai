@@ -56,4 +56,19 @@ func TestHealthCluster(t *testing.T) {
 		assert.Contains(t, result, "1 not ready")
 		assert.Contains(t, result, "Overall: Degraded")
 	})
+
+	t.Run("DegradedWhenPodFailed", func(t *testing.T) {
+		mockCM := testmocks.NewMockClusterManager()
+		mockCM.On("GetCurrentClient").Return(fake.NewClientset(
+			newNode("node-1", true, false),
+			newPodWithPhase("pod-a", corev1.PodRunning),
+			newPodWithPhase("pod-b", corev1.PodFailed),
+		), nil)
+
+		result, err := (&Health{}).Cluster(ctx, mockCM)
+
+		assert.NoError(t, err)
+		assert.Contains(t, result, "Failed: 1")
+		assert.Contains(t, result, "Overall: Degraded")
+	})
 }

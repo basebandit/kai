@@ -59,6 +59,11 @@ func (h *Health) Cluster(ctx context.Context, cm kai.ClusterManager) (string, er
 		phases[pods.Items[i].Status.Phase]++
 	}
 
+	overall := "Healthy"
+	if notReady > 0 || phases[corev1.PodFailed] > 0 {
+		overall = "Degraded"
+	}
+
 	var sb strings.Builder
 	sb.WriteString("Cluster Health\n")
 	fmt.Fprintf(&sb, "Nodes: %d total, %d ready, %d not ready", len(nodes.Items), ready, notReady)
@@ -79,10 +84,6 @@ func (h *Health) Cluster(ctx context.Context, cm kai.ClusterManager) (string, er
 		fmt.Fprintf(&sb, "  %s: %d\n", phase, count)
 	}
 
-	overall := "Healthy"
-	if notReady > 0 || phases[corev1.PodFailed] > 0 {
-		overall = "Degraded"
-	}
 	fmt.Fprintf(&sb, "Overall: %s", overall)
 
 	return strings.TrimRight(sb.String(), "\n"), nil
