@@ -1,7 +1,7 @@
 # Runs Kai under kagent with read-only access.
 #
 # The MCP endpoint here has no token: anyone who can reach the Service can read
-# what the kai-read role below allows. Keep the Service inside the cluster, or use
+# what the kai-kagent-read role below allows. Keep the Service inside the cluster, or use
 # deploy/base, which adds a token and a NetworkPolicy.
 #
 # Requires the kmcp controller (kagent) installed and the `kagent` namespace.
@@ -17,7 +17,7 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: kai-read
+  name: kai-kagent-read
 rules:
   - apiGroups: [""]
     resources:
@@ -58,7 +58,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: kai-read
+  name: kai-kagent-read
 subjects:
   - kind: ServiceAccount
     name: kai
@@ -66,7 +66,7 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: kai-read
+  name: kai-kagent-read
 ---
 apiVersion: kagent.dev/v1alpha1
 kind: MCPServer
