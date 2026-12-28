@@ -33,11 +33,8 @@ type PortForwardSession struct {
 // StartPortForward initiates a port forwarding session
 func (cm *Manager) StartPortForward(
 	ctx context.Context,
-	namespace string,
-	targetType string,
-	targetName string,
-	localPort int,
-	remotePort int,
+	namespace, targetType, targetName string,
+	localPort, remotePort int,
 ) (*PortForwardSession, error) {
 	config, client, err := cm.currentConfigAndClient()
 	if err != nil {
