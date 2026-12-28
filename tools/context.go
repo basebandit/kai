@@ -42,7 +42,7 @@ func RegisterContextTools(s kai.ServerInterface, cm kai.ClusterManager) {
 			mcp.Description("Name to assign to this context"),
 		),
 		mcp.WithString("path",
-			mcp.Description("Path to the kubeconfig file (defaults to ~/.kube/config)"),
+			mcp.Description("Path to the kubeconfig file (defaults to KUBECONFIG, then ~/.kube/config)"),
 		),
 	)
 	s.AddTool(loadKubeconfigTool, loadKubeconfigHandler(cm))
@@ -184,7 +184,7 @@ func loadKubeconfigHandler(cm kai.ClusterManager) func(ctx context.Context, requ
 
 		configPath := path
 		if configPath == "" {
-			configPath = "~/.kube/config"
+			configPath = "the default location"
 		}
 
 		return mcp.NewToolResultText(fmt.Sprintf("Successfully loaded kubeconfig from '%s' as context '%s'", configPath, name)), nil

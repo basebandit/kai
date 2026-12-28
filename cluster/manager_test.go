@@ -34,7 +34,6 @@ func TestClusterManager(t *testing.T) {
 // TestKubeConfigLoading groups all kubeconfig loading related tests
 func TestKubeConfigLoading(t *testing.T) {
 	t.Run("ValidateInputs", testValidateInputs)
-	t.Run("ResolvePath", testResolvePath)
 	t.Run("ValidateFile", testValidateFile)
 	t.Run("LoadKubeConfig", testLoadKubeConfig)
 }
@@ -227,17 +226,6 @@ func testValidateInputs(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func testResolvePath(t *testing.T) {
-	path, err := resolvePath("")
-	assert.NoError(t, err)
-	assert.Contains(t, path, ".kube/config")
-
-	testPath := "/path/to/config"
-	path, err = resolvePath(testPath)
-	assert.NoError(t, err)
-	assert.Equal(t, testPath, path)
-}
-
 func testValidateFile(t *testing.T) {
 	tempDir := t.TempDir()
 	filePath := filepath.Join(tempDir, "config")
@@ -290,13 +278,6 @@ users:
 		err := cm.LoadKubeConfig("", kubeconfigPath)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "cluster name cannot be empty")
-	})
-
-	t.Run("EmptyPath", func(t *testing.T) {
-		// This test might pass or fail depending on whether you have a valid kubeconfig in the default location
-		// So we'll just make sure it doesn't panic
-		cm := New()
-		_ = cm.LoadKubeConfig(testNamespace, "")
 	})
 
 	t.Run("NonExistentFile", func(t *testing.T) {

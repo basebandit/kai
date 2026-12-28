@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,7 +19,6 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
-	"k8s.io/client-go/util/homedir"
 )
 
 // Manager maintains connections to Kubernetes clusters. It is safe for
@@ -142,18 +142,16 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 	return nil
 }
 
-// LoadKubeConfig loads a kubeconfig file into the manager
+// LoadKubeConfig loads the kubeconfig at path into the manager. An empty path
+// follows kubectl: the files listed in KUBECONFIG are merged, and without that
+// variable ~/.kube/config is used.
 func (cm *Manager) LoadKubeConfig(name, path string) error {
 	if err := validateInputs(name, path); err != nil {
 		return err
 	}
 
-	resolvedPath, err := resolvePath(path)
+	rules, err := loadingRules(path)
 	if err != nil {
-		return err
-	}
-
-	if err := validateFile(resolvedPath); err != nil {
 		return err
 	}
 
@@ -161,7 +159,7 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 		return fmt.Errorf("context %s already exists", name)
 	}
 
-	contexts, currentContext, err := readKubeconfigContexts(resolvedPath)
+	contexts, currentContext, err := readKubeconfigContexts(rules)
 	if err != nil {
 		return err
 	}
@@ -170,7 +168,7 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 	// send every request to whichever cluster current-context pointed at.
 	loaded := make(map[string]*contextClients, len(contexts))
 	for sourceName := range contexts {
-		clients, err := cm.createClients(resolvedPath, sourceName)
+		clients, err := cm.createClients(rules, sourceName)
 		if err != nil {
 			if sourceName == currentContext {
 				return err
@@ -186,7 +184,7 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 
 	current, ok := loaded[currentContext]
 	if !ok {
-		return fmt.Errorf("kubeconfig %s has no usable current-context", resolvedPath)
+		return fmt.Errorf("kubeconfig %s has no usable current-context", rulesPath(rules))
 	}
 	if err := testConnection(current.typed); err != nil {
 		return err
@@ -202,7 +200,7 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 		}
 		contextInfo := contexts[sourceName]
 		contextInfo.Name = uniqueName
-		cm.kubeconfigs[uniqueName] = resolvedPath
+		cm.kubeconfigs[uniqueName] = rulesPath(rules)
 		cm.restConfigs[uniqueName] = clients.config
 		cm.clients[uniqueName] = clients.typed
 		cm.dynamicClients[uniqueName] = clients.dynamic
@@ -426,7 +424,7 @@ func (cm *Manager) SetCurrentContext(contextName string) error {
 	// Persist first: if the write fails the active context must not change.
 	// In-cluster contexts have no kubeconfig to update.
 	if next != nil && next.ConfigPath != "" {
-		if err := updateKubeconfigCurrentContext(next.SourceName, next.ConfigPath); err != nil {
+		if err := updateKubeconfigCurrentContext(next.SourceName, cmp.Or(cm.kubeconfigs[contextName], next.ConfigPath)); err != nil {
 			return fmt.Errorf("failed to update kubeconfig file: %w", err)
 		}
 	}
@@ -462,24 +460,35 @@ func validateInputs(name, path string) error {
 	return nil
 }
 
-// resolvePath resolves the kubeconfig path
-func resolvePath(path string) (string, error) {
-	if path == "" {
-		if home := homedir.HomeDir(); home != "" {
-			return filepath.Join(home, ".kube", "config"), nil
-		} else {
-			return "", errors.New("kubeconfig path not provided and home directory not found")
+// loadingRules returns the kubeconfig loading rules for path, or kubectl's
+// default rules when path is empty.
+func loadingRules(path string) (*clientcmd.ClientConfigLoadingRules, error) {
+	if path != "" {
+		if err := validateFile(path); err != nil {
+			return nil, err
 		}
+		return &clientcmd.ClientConfigLoadingRules{ExplicitPath: path}, nil
 	}
-	return path, nil
+
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
+	if !slices.ContainsFunc(rules.Precedence, func(p string) bool { return validateFile(p) == nil }) {
+		return nil, fmt.Errorf("no kubeconfig found at %s", rulesPath(rules))
+	}
+	return rules, nil
 }
 
-// readKubeconfigContexts returns the contexts in the kubeconfig at path keyed by
-// their name in that file, along with the file's current-context.
-func readKubeconfigContexts(path string) (map[string]*kai.ContextInfo, string, error) {
-	cleanPath := filepath.Clean(path)
+// rulesPath renders the files behind rules in KUBECONFIG form.
+func rulesPath(rules *clientcmd.ClientConfigLoadingRules) string {
+	if rules.ExplicitPath != "" {
+		return rules.ExplicitPath
+	}
+	return strings.Join(rules.Precedence, string(filepath.ListSeparator))
+}
 
-	rawConfig, err := clientcmd.LoadFromFile(cleanPath)
+// readKubeconfigContexts returns the contexts rules load, keyed by their name in
+// the kubeconfig, along with the current-context.
+func readKubeconfigContexts(rules *clientcmd.ClientConfigLoadingRules) (map[string]*kai.ContextInfo, string, error) {
+	rawConfig, err := rules.Load()
 	if err != nil {
 		return nil, "", fmt.Errorf("error reading kubeconfig file: %w", err)
 	}
@@ -498,17 +507,23 @@ func readKubeconfigContexts(path string) (map[string]*kai.ContextInfo, string, e
 			User:       context.AuthInfo,
 			Namespace:  context.Namespace,
 			ServerURL:  cluster.Server,
-			ConfigPath: cleanPath,
+			ConfigPath: context.LocationOfOrigin,
 		}
 	}
 
 	return contexts, rawConfig.CurrentContext, nil
 }
 
-// updateKubeconfigCurrentContext sets current-context in the kubeconfig at
-// configPath. sourceName must match a context name in that file exactly.
+// updateKubeconfigCurrentContext sets current-context the way kubectl does.
+// configPath is a file, or several in KUBECONFIG form. sourceName must match a
+// context name exactly.
 func updateKubeconfigCurrentContext(sourceName, configPath string) error {
-	config, err := clientcmd.LoadFromFile(configPath)
+	rules := &clientcmd.ClientConfigLoadingRules{ExplicitPath: configPath}
+	if files := filepath.SplitList(configPath); len(files) > 1 {
+		rules = &clientcmd.ClientConfigLoadingRules{Precedence: files}
+	}
+
+	config, err := rules.Load()
 	if err != nil {
 		return fmt.Errorf("error reading kubeconfig file: %w", err)
 	}
@@ -519,7 +534,8 @@ func updateKubeconfigCurrentContext(sourceName, configPath string) error {
 
 	config.CurrentContext = sourceName
 
-	if err := clientcmd.WriteToFile(*config, configPath); err != nil {
+	// Paths were resolved on load; relativize them so they are not seen as edits.
+	if err := clientcmd.ModifyConfig(rules, *config, true); err != nil {
 		return fmt.Errorf("error writing kubeconfig file: %w", err)
 	}
 
@@ -533,10 +549,11 @@ type contextClients struct {
 	dynamic dynamic.Interface
 }
 
-// createClients builds clients for one named context of the kubeconfig at path.
-func (cm *Manager) createClients(path, sourceName string) (*contextClients, error) {
+// createClients builds clients for one named context of the kubeconfig behind
+// rules.
+func (cm *Manager) createClients(rules *clientcmd.ClientConfigLoadingRules, sourceName string) (*contextClients, error) {
 	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: path},
+		rules,
 		&clientcmd.ConfigOverrides{CurrentContext: sourceName},
 	).ClientConfig()
 	if err != nil {

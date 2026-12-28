@@ -231,7 +231,7 @@ func testLoadKubeconfigHandler(t *testing.T) {
 			setupMock: func(mockCM *testmocks.MockClusterManager) {
 				mockCM.On("LoadKubeConfig", "test-context", "").Return(nil)
 			},
-			expectedOutput: "Successfully loaded kubeconfig from '~/.kube/config' as context 'test-context'",
+			expectedOutput: "Successfully loaded kubeconfig from 'the default location' as context 'test-context'",
 		},
 		{
 			name: "SuccessfulLoadCustomPath",
