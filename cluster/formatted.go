@@ -730,6 +730,9 @@ func formatSecret(secret *corev1.Secret) string {
 	if len(secret.Annotations) > 0 {
 		result += "\nAnnotations:\n"
 		for k, v := range secret.Annotations {
+			if k == corev1.LastAppliedConfigAnnotation {
+				v = "(masked - contains secret data)"
+			}
 			result += fmt.Sprintf("- %s: %s\n", k, v)
 		}
 	}
