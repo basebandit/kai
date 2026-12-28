@@ -73,7 +73,7 @@ docker run --rm cyclon/kai:v1.0.0 -version
 kai [options]
 
 Options:
-  -kubeconfig string        Path to kubeconfig file (default "~/.kube/config")
+  -kubeconfig string        Path to kubeconfig file (default: KUBECONFIG, then ~/.kube/config)
   -context string           Name for the loaded context (default "local")
   -in-cluster               Use in-cluster config (when running inside a pod)
   -transport string         stdio (default), streamable-http, or sse-legacy
@@ -216,7 +216,7 @@ are refused. These flags complement RBAC; they do not replace it.
 
 ### Custom Kubeconfig
 
-By default, Kai uses `~/.kube/config`. You can specify a different kubeconfig:
+By default, Kai loads the same files as kubectl: those listed in `KUBECONFIG`, or `~/.kube/config`. You can specify a different kubeconfig:
 
 ```sh
 kai -kubeconfig=/path/to/custom/kubeconfig -context=my-cluster
