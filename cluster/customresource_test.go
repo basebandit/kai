@@ -6,6 +6,7 @@ import (
 
 	"github.com/basebandit/kai/testmocks"
 	"github.com/stretchr/testify/assert"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -13,6 +14,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	kfake "k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 var widgetGVR = schema.GroupVersionResource{Group: "example.com", Version: "v1", Resource: "widgets"}
@@ -156,4 +158,38 @@ func TestFormatAPIResources(t *testing.T) {
 	assert.Contains(t, result, "group: core")
 	assert.Contains(t, result, "deployments")
 	assert.NotContains(t, result, "pods/log")
+}
+
+// scopedDynamic answers NotFound for a cluster-scoped resource in a namespace,
+// as an API server does and the fake client does not.
+func scopedDynamic(t *testing.T) *dynamicfake.FakeDynamicClient {
+	t.Helper()
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), crListKinds(), widgetObject("w1", ""))
+	dyn.PrependReactor("list", "widgets", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		if action.GetNamespace() == "" {
+			return false, nil, nil
+		}
+		return true, nil, apierrors.NewNotFound(widgetGVR.GroupResource(), "")
+	})
+	return dyn
+}
+
+func TestListClusterScopedCustomResources(t *testing.T) {
+	widgets := &CustomResource{Group: "example.com", Version: "v1", Resource: "widgets"}
+
+	dyn := scopedDynamic(t)
+	cm := testmocks.NewMockClusterManager()
+	cm.On("GetCurrentDynamicClient").Return(dyn, nil)
+	cm.On("GetCurrentNamespace").Return(defaultNamespace)
+	list, err := widgets.List(t.Context(), cm, false)
+	assert.NoError(t, err)
+	assert.Contains(t, list, "• w1")
+
+	dyn.PrependReactor("list", "widgets", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(widgetGVR.GroupResource(), "", nil)
+	})
+	dyn.ClearActions()
+	_, err = widgets.List(t.Context(), cm, false)
+	assert.True(t, apierrors.IsForbidden(err))
+	assert.Len(t, dyn.Actions(), 1, "a refused namespace is not widened to the cluster")
 }

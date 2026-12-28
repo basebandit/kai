@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/basebandit/kai"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -130,6 +131,10 @@ func (c *CustomResource) List(ctx context.Context, cm kai.ClusterManager, allNam
 			ns = cm.GetCurrentNamespace()
 		}
 		list, err = dyn.Resource(gvr).Namespace(ns).List(timeoutCtx, pageOptions(c.Page, metav1.ListOptions{}))
+		if apierrors.IsNotFound(err) {
+			// The API server answers NotFound when the resource is cluster-scoped.
+			list, err = dyn.Resource(gvr).List(timeoutCtx, pageOptions(c.Page, metav1.ListOptions{}))
+		}
 	}
 	if err != nil {
 		return "", fmt.Errorf("failed to list custom resources: %w", err)
