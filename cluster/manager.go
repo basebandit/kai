@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -641,4 +642,13 @@ func detectInClusterNamespace(customPath string) string {
 
 func ptr[T any](v T) *T {
 	return &v
+}
+
+// Ping reports whether the active cluster answers.
+func (cm *Manager) Ping(ctx context.Context) error {
+	client, err := cm.GetCurrentClient()
+	if err != nil {
+		return err
+	}
+	return client.Discovery().RESTClient().Get().AbsPath("/version").Do(ctx).Error()
 }

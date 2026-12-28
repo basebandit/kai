@@ -31,6 +31,8 @@ type Server struct {
 	mu            sync.Mutex
 	httpServer    *http.Server
 	metricsServer *http.Server
+
+	readiness readinessCache
 }
 
 // ServerOption configures the server
@@ -48,6 +50,7 @@ type serverConfig struct {
 	readOnly       bool
 	enabledTools   []string
 	disabledTools  []string
+	readinessCheck func(context.Context) error
 }
 
 // WithVersion sets the server version
@@ -84,6 +87,15 @@ func WithMetrics(enabled bool) ServerOption {
 func WithMetricsAddr(addr string) ServerOption {
 	return func(c *serverConfig) {
 		c.metricsAddr = addr
+	}
+}
+
+// WithReadinessCheck makes /readyz also depend on check, typically whether the
+// cluster is reachable. Results are cached briefly, because the endpoint is
+// unauthenticated and must not let callers flood the API server.
+func WithReadinessCheck(check func(context.Context) error) ServerOption {
+	return func(c *serverConfig) {
+		c.readinessCheck = check
 	}
 }
 
@@ -251,12 +263,17 @@ func (s *Server) registerOpsEndpoints(mux *http.ServeMux) {
 // the legacy SSE transport keep connections open indefinitely. ReadHeaderTimeout
 // bounds slow clients without putting a deadline on those streams.
 func (s *Server) runHTTP(addr string, handler http.Handler) error {
+	streams, stopStreams := context.WithCancel(context.Background())
+	defer stopStreams()
+
 	httpServer := &http.Server{
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           endStreamsWith(streams, handler),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+
+	httpServer.RegisterOnShutdown(stopStreams)
 
 	useTLS := s.cfg.tlsCertFile != "" || s.cfg.tlsKeyFile != ""
 	if useTLS {
@@ -319,22 +336,6 @@ func (s *Server) healthzHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write([]byte(`{"status":"healthy"}`)); err != nil {
 		slog.Warn("failed to write healthz response", slog.String("error", err.Error()))
-	}
-}
-
-// readyzHandler handles readiness probes
-func (s *Server) readyzHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	if s.ready.Load() {
-		w.WriteHeader(http.StatusOK)
-		if _, err := w.Write([]byte(`{"status":"ready"}`)); err != nil {
-			slog.Warn("failed to write readyz response", slog.String("error", err.Error()))
-		}
-	} else {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		if _, err := w.Write([]byte(`{"status":"not ready"}`)); err != nil {
-			slog.Warn("failed to write readyz response", slog.String("error", err.Error()))
-		}
 	}
 }
 

@@ -149,6 +149,17 @@ func (cm *Manager) StopPortForward(sessionID string) error {
 	return nil
 }
 
+// StopAllPortForwards stops every session, for use at shutdown.
+func (cm *Manager) StopAllPortForwards() {
+	cm.pfMu.Lock()
+	defer cm.pfMu.Unlock()
+
+	for id, session := range cm.pfSessions {
+		close(session.stopChan)
+		delete(cm.pfSessions, id)
+	}
+}
+
 // ListPortForwards returns all active port forwarding sessions
 func (cm *Manager) ListPortForwards() []*PortForwardSession {
 	cm.pfMu.RLock()
