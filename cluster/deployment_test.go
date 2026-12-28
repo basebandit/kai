@@ -1345,7 +1345,8 @@ func TestDeployment_RolloutUndo(t *testing.T) {
 			revision: 0,
 			setupMock: func(mockCM *testmocks.MockClusterManager) {
 				deployment := createDeploymentObj(deploymentName1, testNamespace, 3)
-				fakeClient := fake.NewSimpleClientset(deployment)
+				fakeClient := fake.NewSimpleClientset(deployment,
+					replicaSetFor(deployment, 2, "nginx:previous"), replicaSetFor(deployment, 3, nginxImage))
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
 			expectedResult: fmt.Sprintf("Deployment %q rolled back to previous revision in namespace %q", deploymentName1, testNamespace),
@@ -1359,7 +1360,8 @@ func TestDeployment_RolloutUndo(t *testing.T) {
 			revision: 2,
 			setupMock: func(mockCM *testmocks.MockClusterManager) {
 				deployment := createDeploymentObj(deploymentName1, testNamespace, 3)
-				fakeClient := fake.NewSimpleClientset(deployment)
+				fakeClient := fake.NewSimpleClientset(deployment,
+					replicaSetFor(deployment, 2, "nginx:previous"), replicaSetFor(deployment, 3, nginxImage))
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
 			expectedResult: fmt.Sprintf("Deployment %q rolled back to revision 2 in namespace %q", deploymentName1, testNamespace),
