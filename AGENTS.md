@@ -17,6 +17,12 @@ Before changing these areas, read the matching skill:
 - MCP tools, server flags or tests: `.claude/skills/kai-go/SKILL.md`
 - `cluster/` or `deploy/`: `.claude/skills/kai-kubernetes/SKILL.md`
 
+## Tests
+
+Existing tests are the guard rail: when one fails, fix the code. Change an
+assertion only when the PR changes that behaviour on purpose, and say so in the
+PR. A refactor passes the same tests before and after.
+
 ## Commands
 
 ```sh
