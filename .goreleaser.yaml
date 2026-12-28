@@ -33,6 +33,41 @@ archives:
       - LICENSE
       - README.md
 
+sboms:
+  - artifacts: archive
+
+dockers_v2:
+  - dockerfile: Dockerfile.release
+    images:
+      - ghcr.io/basebandit/kai
+      - cyclon/kai
+    tags:
+      - "v{{ .Version }}"
+      # Prereleases must not move the tags that users track.
+      - "{{ if not .Prerelease }}v{{ .Major }}.{{ .Minor }}{{ end }}"
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    labels:
+      org.opencontainers.image.source: https://github.com/basebandit/kai
+      org.opencontainers.image.description: Kubernetes MCP server
+      org.opencontainers.image.licenses: MIT
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+
+# Keyless signatures, tied to the identity of the release workflow.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
+    artifacts: checksum
+
+docker_signs:
+  - cmd: cosign
+    args: ["sign", "${artifact}@${digest}", "--yes"]
+    artifacts: images
+
 checksum:
   name_template: 'checksums.txt'
 
@@ -75,6 +110,12 @@ release:
 
     ```sh
     go install github.com/basebandit/kai/cmd/kai@{{ .Tag }}
+    ```
+
+    Or run the signed container image, also on Docker Hub as `cyclon/kai`:
+
+    ```sh
+    docker pull ghcr.io/basebandit/kai:{{ .Tag }}
     ```
 
     Check a download against `checksums.txt`:

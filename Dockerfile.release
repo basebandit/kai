@@ -1,0 +1,12 @@
+# Used by GoReleaser, which supplies the prebuilt binary for each platform.
+FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+
+ARG TARGETPLATFORM
+
+EXPOSE 8080
+
+USER nonroot:nonroot
+
+COPY $TARGETPLATFORM/kai /kai
+
+ENTRYPOINT [ "/kai" ]
