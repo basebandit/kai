@@ -227,9 +227,8 @@ kubectl label namespace <your-namespace> kai.basebandit.github.io/client=true
 To let Kai make changes, use [`deploy/overlays/read-write`](./deploy/overlays/read-write)
 instead.
 
-Using [kagent](https://kagent.dev)? Once its kmcp controller is installed, apply
-[this example](./deploy/kagent/kai.example.yaml). It's read-only but has no token, so
-don't expose it outside the cluster.
+Using [kagent](https://kagent.dev)? There's a [basic setup and a production setup](./deploy/kagent)
+for it.
 
 ## Get involved
 
