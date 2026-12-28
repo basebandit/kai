@@ -15,7 +15,7 @@ register as `kai`.
 ## Basic
 
 ```sh
-kubectl apply -f https://raw.githubusercontent.com/basebandit/kai/v1.3.2/deploy/kagent/basic/kai.yaml
+kubectl apply -f https://raw.githubusercontent.com/basebandit/kai/v1.4.0/deploy/kagent/basic/kai.yaml
 ```
 
 ## Production
@@ -39,7 +39,7 @@ Let the `kagent` namespace connect, then install Kai:
 
 ```sh
 kubectl label namespace kagent kai.basebandit.github.io/client=true
-kubectl apply -k "https://github.com/basebandit/kai/deploy/kagent/production?ref=v1.3.2"
+kubectl apply -k "https://github.com/basebandit/kai/deploy/kagent/production?ref=v1.4.0"
 ```
 
 Check that kagent accepted it. `ACCEPTED` can show `False` for a minute or two, until
