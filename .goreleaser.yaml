@@ -37,14 +37,50 @@ checksum:
   name_template: 'checksums.txt'
 
 changelog:
+  use: github
   sort: asc
+  format: "{{ .Message }} ({{ .SHA }}){{ with .AuthorUsername }} by @{{ . }}{{ end }}"
   filters:
-    exclude:
-      - "^docs:"
-      - "^test:" 
+    # What users notice. The comparison link in the footer has everything else.
+    include:
+      - '^(feat|fix|perf|revert)(\(.+\))?!?:'
+      - '^\w+(\(.+\))?!:'
+      - '^\w+\(deps\):'
+  groups:
+    - title: Breaking changes
+      regexp: '^\w+(\(.+\))?!:'
+      order: 0
+    - title: Dependencies
+      regexp: '^\w+\(deps\):'
+      order: 4
+    - title: Features
+      regexp: '^feat(\(.+\))?:'
+      order: 1
+    - title: Bug fixes
+      regexp: '^fix(\(.+\))?:'
+      order: 2
+    - title: Other changes
+      order: 3
 
 release:
-  draft: true
-  prerelease: auto
-  name_template: "Kubernetes MCP Server {{.Version}}"
+  draft: false
+  prerelease: auto # v1.2.3-rc.1 becomes a prerelease
+  name_template: "Kai {{ .Tag }}"
+  # The body of the annotated tag opens the notes.
+  header: "{{ .TagBody }}"
+  footer: |
+    ## Install
 
+    Download the archive for your platform below, or build it with Go:
+
+    ```sh
+    go install github.com/basebandit/kai/cmd/kai@{{ .Tag }}
+    ```
+
+    Check a download against `checksums.txt`:
+
+    ```sh
+    sha256sum --ignore-missing -c checksums.txt
+    ```
+
+    **Full changelog:** https://github.com/basebandit/kai/compare/{{ .PreviousTag }}...{{ .Tag }}
