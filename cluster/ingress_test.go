@@ -512,7 +512,7 @@ func testListIngresses(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no Ingresses found",
+			expectedResult: []string{"No Ingresses found"},
 		},
 		{
 			name: "No Ingresses with label selector",
@@ -525,7 +525,7 @@ func testListIngresses(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset(ingress1)
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no Ingresses found matching the specified label selector",
+			expectedResult: []string{"No Ingresses found matching the specified label selector"},
 		},
 		{
 			name: "No Ingresses in any namespace",
@@ -538,7 +538,7 @@ func testListIngresses(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no Ingresses found in any namespace",
+			expectedResult: []string{"No Ingresses found in any namespace"},
 		},
 		{
 			name: "GetCurrentClient error",

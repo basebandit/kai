@@ -17,6 +17,9 @@ import (
 type RBAC struct {
 	Name      string
 	Namespace string
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 func (r *RBAC) namespace(cm kai.ClusterManager) string {
@@ -40,7 +43,7 @@ func (r *RBAC) ListRoles(ctx context.Context, cm kai.ClusterManager, allNamespac
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	roles, err := client.RbacV1().Roles(ns).List(timeoutCtx, metav1.ListOptions{})
+	roles, err := client.RbacV1().Roles(ns).List(timeoutCtx, pageOptions(r.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list roles: %w", err)
 	}
@@ -57,7 +60,7 @@ func (r *RBAC) ListRoles(ctx context.Context, cm kai.ClusterManager, allNamespac
 		}
 		fmt.Fprintf(&sb, "• %s\trules: %d\tage: %s\n", name, len(role.Rules), formatDuration(time.Since(role.CreationTimestamp.Time)))
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return strings.TrimRight(sb.String(), "\n") + moreResults(roles), nil
 }
 
 func (r *RBAC) GetRole(ctx context.Context, cm kai.ClusterManager) (string, error) {
@@ -92,7 +95,7 @@ func (r *RBAC) ListClusterRoles(ctx context.Context, cm kai.ClusterManager) (str
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	roles, err := client.RbacV1().ClusterRoles().List(timeoutCtx, metav1.ListOptions{})
+	roles, err := client.RbacV1().ClusterRoles().List(timeoutCtx, pageOptions(r.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list cluster roles: %w", err)
 	}
@@ -105,7 +108,7 @@ func (r *RBAC) ListClusterRoles(ctx context.Context, cm kai.ClusterManager) (str
 		role := roles.Items[i]
 		fmt.Fprintf(&sb, "• %s\trules: %d\tage: %s\n", role.Name, len(role.Rules), formatDuration(time.Since(role.CreationTimestamp.Time)))
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return strings.TrimRight(sb.String(), "\n") + moreResults(roles), nil
 }
 
 func (r *RBAC) GetClusterRole(ctx context.Context, cm kai.ClusterManager) (string, error) {
@@ -143,7 +146,7 @@ func (r *RBAC) ListRoleBindings(ctx context.Context, cm kai.ClusterManager, allN
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	bindings, err := client.RbacV1().RoleBindings(ns).List(timeoutCtx, metav1.ListOptions{})
+	bindings, err := client.RbacV1().RoleBindings(ns).List(timeoutCtx, pageOptions(r.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list role bindings: %w", err)
 	}
@@ -160,7 +163,7 @@ func (r *RBAC) ListRoleBindings(ctx context.Context, cm kai.ClusterManager, allN
 		}
 		fmt.Fprintf(&sb, "• %s\trole: %s/%s\tsubjects: %s\n", name, b.RoleRef.Kind, b.RoleRef.Name, formatSubjects(b.Subjects))
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return strings.TrimRight(sb.String(), "\n") + moreResults(bindings), nil
 }
 
 func (r *RBAC) GetRoleBinding(ctx context.Context, cm kai.ClusterManager) (string, error) {
@@ -195,7 +198,7 @@ func (r *RBAC) ListClusterRoleBindings(ctx context.Context, cm kai.ClusterManage
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	bindings, err := client.RbacV1().ClusterRoleBindings().List(timeoutCtx, metav1.ListOptions{})
+	bindings, err := client.RbacV1().ClusterRoleBindings().List(timeoutCtx, pageOptions(r.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list cluster role bindings: %w", err)
 	}
@@ -208,7 +211,7 @@ func (r *RBAC) ListClusterRoleBindings(ctx context.Context, cm kai.ClusterManage
 		b := bindings.Items[i]
 		fmt.Fprintf(&sb, "• %s\trole: %s/%s\tsubjects: %s\n", b.Name, b.RoleRef.Kind, b.RoleRef.Name, formatSubjects(b.Subjects))
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return strings.TrimRight(sb.String(), "\n") + moreResults(bindings), nil
 }
 
 func (r *RBAC) GetClusterRoleBinding(ctx context.Context, cm kai.ClusterManager) (string, error) {
@@ -246,7 +249,7 @@ func (r *RBAC) ListServiceAccounts(ctx context.Context, cm kai.ClusterManager, a
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	sas, err := client.CoreV1().ServiceAccounts(ns).List(timeoutCtx, metav1.ListOptions{})
+	sas, err := client.CoreV1().ServiceAccounts(ns).List(timeoutCtx, pageOptions(r.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list service accounts: %w", err)
 	}
@@ -263,7 +266,7 @@ func (r *RBAC) ListServiceAccounts(ctx context.Context, cm kai.ClusterManager, a
 		}
 		fmt.Fprintf(&sb, "• %s\tsecrets: %d\tage: %s\n", name, len(sa.Secrets), formatDuration(time.Since(sa.CreationTimestamp.Time)))
 	}
-	return strings.TrimRight(sb.String(), "\n"), nil
+	return strings.TrimRight(sb.String(), "\n") + moreResults(sas), nil
 }
 
 func (r *RBAC) GetServiceAccount(ctx context.Context, cm kai.ClusterManager) (string, error) {

@@ -39,7 +39,7 @@ func RegisterNamespaceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 
 	listNamespacesTool := mcp.NewTool("list_namespaces",
 		mcp.WithDescription("List all namespaces in the cluster"),
-		readOnlyAnnotation("List namespaces"),
+		readOnlyAnnotation("List namespaces"), pagingParams(),
 		mcp.WithString("label_selector",
 			mcp.Description("Label selector to filter namespaces (e.g., 'env=prod,tier=backend')"),
 		),
@@ -154,7 +154,7 @@ func listNamespacesHandler(cm kai.ClusterManager) func(ctx context.Context, requ
 			labelSelector = selectorArg
 		}
 
-		namespace := cluster.Namespace{}
+		namespace := cluster.Namespace{Page: pageFromRequest(request)}
 
 		result, err := namespace.List(ctx, cm, labelSelector)
 		if err != nil {
@@ -173,7 +173,7 @@ func deleteNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_namespace"))
 
-		namespace := cluster.Namespace{}
+		namespace := cluster.Namespace{Page: pageFromRequest(request)}
 
 		if nameArg, ok := request.GetArguments()["name"].(string); ok && nameArg != "" {
 			namespace.Name = nameArg

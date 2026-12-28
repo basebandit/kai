@@ -33,6 +33,7 @@ func (f *DefaultSecretFactory) NewSecret(params kai.SecretParams) kai.SecretOper
 		StringData:  params.StringData,
 		Labels:      params.Labels,
 		Annotations: params.Annotations,
+		Page:        params.Page,
 	}
 }
 
@@ -87,7 +88,7 @@ func RegisterSecretToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager
 
 	listSecretsTool := mcp.NewTool("list_secrets",
 		mcp.WithDescription("List Secrets in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List secrets"),
+		readOnlyAnnotation("List secrets"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list Secrets across all namespaces"),
 		),
@@ -268,6 +269,7 @@ func listSecretsHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx c
 
 		params := kai.SecretParams{
 			Namespace: namespace,
+			Page:      pageFromRequest(request),
 		}
 
 		secret := factory.NewSecret(params)

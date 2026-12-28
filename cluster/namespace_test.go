@@ -253,7 +253,7 @@ func testListNamespaces(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset(ns1, ns2, ns3)
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no namespaces found matching the specified selectors",
+			expectedContent: []string{"No namespaces found matching the specified selectors"},
 		},
 	}
 

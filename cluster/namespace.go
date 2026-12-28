@@ -19,6 +19,9 @@ type Namespace struct {
 	Name        string
 	Labels      map[string]interface{}
 	Annotations map[string]interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 const (
@@ -145,9 +148,9 @@ func (n *Namespace) List(ctx context.Context, cm kai.ClusterManager, labelSelect
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(n.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -163,12 +166,12 @@ func (n *Namespace) List(ctx context.Context, cm kai.ClusterManager, labelSelect
 
 	if len(namespaces.Items) == 0 {
 		if labelSelector != "" {
-			return result, errors.New("no namespaces found matching the specified selectors")
+			return "No namespaces found matching the specified selectors", nil
 		}
-		return result, errors.New("no namespaces found")
+		return "No namespaces found", nil
 	}
 
-	return formatNamespaceList(namespaces, labelSelector), nil
+	return formatNamespaceList(namespaces, labelSelector) + moreResults(namespaces), nil
 }
 
 func (n *Namespace) Delete(ctx context.Context, cm kai.ClusterManager) (string, error) {

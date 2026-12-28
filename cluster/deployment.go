@@ -28,6 +28,9 @@ type Deployment struct {
 	Env              map[string]interface{}
 	ImagePullPolicy  string
 	ImagePullSecrets []interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // Create creates a new deployment in the cluster
@@ -444,9 +447,9 @@ func (d *Deployment) List(ctx context.Context, cm kai.ClusterManager, allNamespa
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(d.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -472,7 +475,7 @@ func (d *Deployment) List(ctx context.Context, cm kai.ClusterManager, allNamespa
 			return result, nil
 		}
 		result = "Deployments across all namespaces:\n"
-		result += formatDeploymentList(deployments)
+		result += formatDeploymentList(deployments) + moreResults(deployments)
 	} else {
 		deployments, err := client.AppsV1().Deployments(namespace).List(timeoutCtx, listOptions)
 		if err != nil {
@@ -490,7 +493,7 @@ func (d *Deployment) List(ctx context.Context, cm kai.ClusterManager, allNamespa
 		}
 
 		result = fmt.Sprintf("Deployments in namespace %q:\n", namespace)
-		result += formatDeploymentList(deployments)
+		result += formatDeploymentList(deployments) + moreResults(deployments)
 	}
 
 	return result, nil

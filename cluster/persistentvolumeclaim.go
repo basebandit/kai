@@ -22,6 +22,9 @@ type PersistentVolumeClaim struct {
 	VolumeMode       string
 	Labels           map[string]interface{}
 	Annotations      map[string]interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 func (p *PersistentVolumeClaim) namespace(cm kai.ClusterManager) string {
@@ -110,7 +113,7 @@ func (p *PersistentVolumeClaim) List(ctx context.Context, cm kai.ClusterManager,
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	pvcs, err := client.CoreV1().PersistentVolumeClaims(ns).List(timeoutCtx, metav1.ListOptions{LabelSelector: labelSelector})
+	pvcs, err := client.CoreV1().PersistentVolumeClaims(ns).List(timeoutCtx, pageOptions(p.Page, metav1.ListOptions{LabelSelector: labelSelector}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list persistent volume claims: %w", err)
 	}
@@ -119,7 +122,7 @@ func (p *PersistentVolumeClaim) List(ctx context.Context, cm kai.ClusterManager,
 		return "No persistent volume claims found", nil
 	}
 
-	return formatPVCList(pvcs, allNamespaces), nil
+	return formatPVCList(pvcs, allNamespaces) + moreResults(pvcs), nil
 }
 
 // Get returns details for a single PVC.

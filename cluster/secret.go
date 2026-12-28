@@ -21,6 +21,9 @@ type Secret struct {
 	StringData  map[string]interface{}
 	Labels      map[string]interface{}
 	Annotations map[string]interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // Create creates a new Secret in the specified namespace.
@@ -122,9 +125,9 @@ func (s *Secret) List(ctx context.Context, cm kai.ClusterManager, allNamespaces 
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(s.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -142,15 +145,15 @@ func (s *Secret) List(ctx context.Context, cm kai.ClusterManager, allNamespaces 
 
 	if len(secrets.Items) == 0 {
 		if labelSelector != "" {
-			return result, errors.New("no Secrets found matching the specified label selector")
+			return "No Secrets found matching the specified label selector", nil
 		}
 		if allNamespaces {
-			return result, errors.New("no Secrets found in any namespace")
+			return "No Secrets found in any namespace", nil
 		}
-		return result, fmt.Errorf("no Secrets found in namespace %q", s.Namespace)
+		return fmt.Sprintf("No Secrets found in namespace %q", s.Namespace), nil
 	}
 
-	return formatSecretList(secrets, allNamespaces), nil
+	return formatSecretList(secrets, allNamespaces) + moreResults(secrets), nil
 }
 
 // Delete removes a Secret by name from the specified namespace.

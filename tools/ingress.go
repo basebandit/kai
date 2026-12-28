@@ -34,6 +34,7 @@ func (f *DefaultIngressFactory) NewIngress(params kai.IngressParams) kai.Ingress
 		Rules:            params.Rules,
 		TLS:              params.TLS,
 		DefaultBackend:   params.DefaultBackend,
+		Page:             params.Page,
 	}
 }
 
@@ -91,7 +92,7 @@ func RegisterIngressToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 
 	listIngressesTool := mcp.NewTool("list_ingresses",
 		mcp.WithDescription("List Ingresses in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List ingresses"),
+		readOnlyAnnotation("List ingresses"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list Ingresses across all namespaces"),
 		),
@@ -309,6 +310,7 @@ func listIngressesHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 
 		params := kai.IngressParams{
 			Namespace: namespace,
+			Page:      pageFromRequest(request),
 		}
 
 		ingress := factory.NewIngress(params)

@@ -16,7 +16,7 @@ const errMissingNode = "Required parameter 'name' (node name) is missing"
 func RegisterNodeTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	listNodesTool := mcp.NewTool("list_nodes",
 		mcp.WithDescription("List all nodes in the cluster with status, roles and version"),
-		readOnlyAnnotation("List nodes"),
+		readOnlyAnnotation("List nodes"), pagingParams(),
 	)
 	s.AddTool(listNodesTool, listNodesHandler(cm))
 
@@ -73,7 +73,7 @@ func nodeNameFromRequest(request mcp.CallToolRequest) (string, *mcp.CallToolResu
 func listNodesHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_nodes"))
-		node := cluster.Node{}
+		node := cluster.Node{Page: pageFromRequest(request)}
 		result, err := node.List(ctx, cm)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to list nodes: %s", err.Error())), nil

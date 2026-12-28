@@ -28,6 +28,9 @@ type Service struct {
 	ExternalIPs     []string
 	ExternalName    string
 	SessionAffinity string
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // ServicePort represents a service port configuration
@@ -207,9 +210,9 @@ func (s *Service) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(s.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -231,7 +234,7 @@ func (s *Service) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 			return result, nil
 		}
 		result = "Services across all namespaces:\n"
-		result += formatServiceList(services, true)
+		result += formatServiceList(services, true) + moreResults(services)
 	} else {
 		// First verify the namespace exists
 		err = checkNamespace(timeoutCtx, client, namespace)
@@ -250,7 +253,7 @@ func (s *Service) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 		}
 
 		result = fmt.Sprintf("Services in namespace %q:\n", namespace)
-		result += formatServiceList(services, false)
+		result += formatServiceList(services, false) + moreResults(services)
 	}
 
 	return result, nil

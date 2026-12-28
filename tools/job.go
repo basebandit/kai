@@ -39,6 +39,7 @@ func (f *DefaultJobFactory) NewJob(params kai.JobParams) kai.JobOperator {
 		Env:              params.Env,
 		ImagePullPolicy:  params.ImagePullPolicy,
 		ImagePullSecrets: params.ImagePullSecrets,
+		Page:             params.Page,
 	}
 }
 
@@ -112,7 +113,7 @@ func RegisterJobToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 
 	listJobsTool := mcp.NewTool("list_jobs",
 		mcp.WithDescription("List Jobs in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List jobs"),
+		readOnlyAnnotation("List jobs"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list Jobs across all namespaces"),
 		),
@@ -315,6 +316,7 @@ func listJobsHandler(cm kai.ClusterManager, factory JobFactory) func(ctx context
 
 		params := kai.JobParams{
 			Namespace: namespace,
+			Page:      pageFromRequest(request),
 		}
 
 		job := factory.NewJob(params)

@@ -351,7 +351,7 @@ func testListCronJobs(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no CronJobs found",
+			expectedResult: []string{"No CronJobs found"},
 		},
 	}
 

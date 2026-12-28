@@ -236,7 +236,7 @@ func testListJobs(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no Jobs found",
+			expectedResult: []string{"No Jobs found"},
 		},
 	}
 

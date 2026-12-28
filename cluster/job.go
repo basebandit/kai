@@ -29,6 +29,9 @@ type Job struct {
 	Env              map[string]interface{}
 	ImagePullPolicy  string
 	ImagePullSecrets []interface{}
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 // Create creates a new Job in the specified namespace.
@@ -224,9 +227,9 @@ func (j *Job) List(ctx context.Context, cm kai.ClusterManager, allNamespaces boo
 		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
-	listOptions := metav1.ListOptions{
+	listOptions := pageOptions(j.Page, metav1.ListOptions{
 		LabelSelector: labelSelector,
-	}
+	})
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -250,15 +253,15 @@ func (j *Job) List(ctx context.Context, cm kai.ClusterManager, allNamespaces boo
 
 	if len(jobs.Items) == 0 {
 		if labelSelector != "" {
-			return result, errors.New("no Jobs found matching the specified label selector")
+			return "No Jobs found matching the specified label selector", nil
 		}
 		if allNamespaces {
-			return result, errors.New("no Jobs found in any namespace")
+			return "No Jobs found in any namespace", nil
 		}
-		return result, fmt.Errorf("no Jobs found in namespace %q", j.Namespace)
+		return fmt.Sprintf("No Jobs found in namespace %q", j.Namespace), nil
 	}
 
-	return formatJobList(jobs, allNamespaces), nil
+	return formatJobList(jobs, allNamespaces) + moreResults(jobs), nil
 }
 
 // Delete removes a Job by name from the specified namespace.

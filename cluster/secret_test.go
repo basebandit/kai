@@ -429,7 +429,7 @@ func testListSecrets(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no Secrets found matching the specified label selector",
+			expectedContent: []string{"No Secrets found matching the specified label selector"},
 		},
 		{
 			name: "No Secrets in empty namespace",
@@ -442,7 +442,7 @@ func testListSecrets(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no Secrets found in namespace \"empty-namespace\"",
+			expectedContent: []string{"No Secrets found in namespace \"empty-namespace\""},
 		},
 		{
 			name: "No Secrets in any namespace",
@@ -455,7 +455,7 @@ func testListSecrets(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no Secrets found in any namespace",
+			expectedContent: []string{"No Secrets found in any namespace"},
 		},
 	}
 

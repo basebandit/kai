@@ -14,6 +14,9 @@ import (
 // PersistentVolume represents an operation target for a cluster-scoped PV.
 type PersistentVolume struct {
 	Name string
+
+	// Page selects which part of a List to return.
+	Page kai.Page
 }
 
 func (p *PersistentVolume) validate() error {
@@ -33,7 +36,7 @@ func (p *PersistentVolume) List(ctx context.Context, cm kai.ClusterManager) (str
 	timeoutCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 
-	pvs, err := client.CoreV1().PersistentVolumes().List(timeoutCtx, metav1.ListOptions{})
+	pvs, err := client.CoreV1().PersistentVolumes().List(timeoutCtx, pageOptions(p.Page, metav1.ListOptions{}))
 	if err != nil {
 		return "", fmt.Errorf("failed to list persistent volumes: %w", err)
 	}
@@ -42,7 +45,7 @@ func (p *PersistentVolume) List(ctx context.Context, cm kai.ClusterManager) (str
 		return "No persistent volumes found", nil
 	}
 
-	return formatPersistentVolumeList(pvs), nil
+	return formatPersistentVolumeList(pvs) + moreResults(pvs), nil
 }
 
 // Get returns details for a single persistent volume.

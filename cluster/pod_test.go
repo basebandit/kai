@@ -619,7 +619,7 @@ func testListPods(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset(ns)
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no pods found",
+			expectedContent: []string{"No pods found"},
 		},
 		{
 			name: "No pods match label selector",
@@ -635,7 +635,7 @@ func testListPods(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset(pod1, pod2, ns)
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "no pods found matching the specified selectors",
+			expectedContent: []string{"No pods found matching the specified selectors"},
 		},
 	}
 

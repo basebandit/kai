@@ -14,7 +14,7 @@ import (
 func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(mcp.NewTool("list_crds",
 		mcp.WithDescription("List all CustomResourceDefinitions registered in the cluster"),
-		readOnlyAnnotation("List CRDs"),
+		readOnlyAnnotation("List CRDs"), pagingParams(),
 	), listCRDsHandler(cm))
 
 	s.AddTool(mcp.NewTool("get_crd",
@@ -25,7 +25,7 @@ func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 
 	s.AddTool(mcp.NewTool("list_custom_resources",
 		mcp.WithDescription("List instances of a custom resource by group/version/resource"),
-		readOnlyAnnotation("List custom resources"),
+		readOnlyAnnotation("List custom resources"), pagingParams(),
 		mcp.WithString("group", mcp.Description("API group (e.g. 'example.com'; empty for core)")),
 		mcp.WithString("version", mcp.Required(), mcp.Description("API version (e.g. 'v1')")),
 		mcp.WithString("resource", mcp.Required(), mcp.Description("Plural resource name (e.g. 'widgets')")),
@@ -62,7 +62,7 @@ func RegisterCustomResourceTools(s kai.ServerInterface, cm kai.ClusterManager) {
 func listCRDsHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_crds"))
-		cr := cluster.CustomResource{}
+		cr := cluster.CustomResource{Page: pageFromRequest(request)}
 		result, err := cr.ListCRDs(ctx, cm)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to list CRDs: %s", err.Error())), nil
@@ -87,7 +87,7 @@ func getCRDHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.
 }
 
 func customResourceFromRequest(request mcp.CallToolRequest) (cluster.CustomResource, *mcp.CallToolResult) {
-	cr := cluster.CustomResource{}
+	cr := cluster.CustomResource{Page: pageFromRequest(request)}
 	if g, ok := request.GetArguments()["group"].(string); ok {
 		cr.Group = g
 	}

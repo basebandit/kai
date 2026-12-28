@@ -32,6 +32,7 @@ func (f *DefaultConfigMapFactory) NewConfigMap(params kai.ConfigMapParams) kai.C
 		BinaryData:  params.BinaryData,
 		Labels:      params.Labels,
 		Annotations: params.Annotations,
+		Page:        params.Page,
 	}
 }
 
@@ -83,7 +84,7 @@ func RegisterConfigMapToolsWithFactory(s kai.ServerInterface, cm kai.ClusterMana
 
 	listConfigMapsTool := mcp.NewTool("list_configmaps",
 		mcp.WithDescription("List ConfigMaps in the current namespace or across all namespaces"),
-		readOnlyAnnotation("List configmaps"),
+		readOnlyAnnotation("List configmaps"), pagingParams(),
 		mcp.WithBoolean("all_namespaces",
 			mcp.Description("Whether to list ConfigMaps across all namespaces"),
 		),
@@ -254,6 +255,7 @@ func listConfigMapsHandler(cm kai.ClusterManager, factory ConfigMapFactory) func
 
 		params := kai.ConfigMapParams{
 			Namespace: namespace,
+			Page:      pageFromRequest(request),
 		}
 
 		configMap := factory.NewConfigMap(params)

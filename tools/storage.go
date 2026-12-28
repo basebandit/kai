@@ -14,7 +14,7 @@ import (
 func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 	s.AddTool(mcp.NewTool("list_persistent_volumes",
 		mcp.WithDescription("List all persistent volumes (cluster-scoped)"),
-		readOnlyAnnotation("List persistent volumes"),
+		readOnlyAnnotation("List persistent volumes"), pagingParams(),
 	), listPVHandler(cm))
 
 	s.AddTool(mcp.NewTool("get_persistent_volume",
@@ -42,7 +42,7 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 
 	s.AddTool(mcp.NewTool("list_persistent_volume_claims",
 		mcp.WithDescription("List persistent volume claims in a namespace"),
-		readOnlyAnnotation("List PVCs"),
+		readOnlyAnnotation("List PVCs"), pagingParams(),
 		mcp.WithString("namespace", mcp.Description("Namespace (defaults to current)")),
 		mcp.WithBoolean("all_namespaces", mcp.Description("List across all namespaces")),
 		mcp.WithString("label_selector", mcp.Description("Label selector to filter PVCs")),
@@ -64,7 +64,7 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 
 	s.AddTool(mcp.NewTool("list_storage_classes",
 		mcp.WithDescription("List all storage classes in the cluster"),
-		readOnlyAnnotation("List storage classes"),
+		readOnlyAnnotation("List storage classes"), pagingParams(),
 	), listStorageClassHandler(cm))
 
 	s.AddTool(mcp.NewTool("get_storage_class",
@@ -89,7 +89,7 @@ func requireName(request mcp.CallToolRequest) (string, *mcp.CallToolResult) {
 func listPVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_persistent_volumes"))
-		pv := cluster.PersistentVolume{}
+		pv := cluster.PersistentVolume{Page: pageFromRequest(request)}
 		result, err := pv.List(ctx, cm)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to list persistent volumes: %s", err.Error())), nil
@@ -166,7 +166,7 @@ func createPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 func listPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_persistent_volume_claims"))
-		pvc := cluster.PersistentVolumeClaim{}
+		pvc := cluster.PersistentVolumeClaim{Page: pageFromRequest(request)}
 		if ns, ok := request.GetArguments()["namespace"].(string); ok {
 			pvc.Namespace = ns
 		}
@@ -225,7 +225,7 @@ func deletePVCHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 func listStorageClassHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_storage_classes"))
-		sc := cluster.StorageClass{}
+		sc := cluster.StorageClass{Page: pageFromRequest(request)}
 		result, err := sc.List(ctx, cm)
 		if err != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to list storage classes: %s", err.Error())), nil
