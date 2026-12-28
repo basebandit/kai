@@ -3,7 +3,7 @@ module github.com/basebandit/kai
 go 1.26.12
 
 require (
-	github.com/mark3labs/mcp-go v0.52.0
+	github.com/mark3labs/mcp-go v1.10.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
 	k8s.io/api v0.37.4
