@@ -189,6 +189,9 @@ func (s *Server) Serve() error {
 func (s *Server) ServeStreamableHTTP(addr string) error {
 	streamSrv := server.NewStreamableHTTPServer(s.mcpServer,
 		server.WithStreamableHTTPCORS(server.WithCORSAllowedOrigins(s.cfg.allowedOrigins...)),
+		// checkOrigin stops DNS rebinding; the library's Host check would also
+		// refuse proxies that forward the public host name over loopback.
+		server.WithDisableLocalhostProtection(true),
 	)
 
 	mux := http.NewServeMux()
@@ -216,6 +219,7 @@ func (s *Server) ServeStreamableHTTP(addr string) error {
 func (s *Server) ServeSSE(addr string) error {
 	sseServer := server.NewSSEServer(s.mcpServer,
 		server.WithSSECORS(server.WithCORSAllowedOrigins(s.cfg.allowedOrigins...)),
+		server.WithSSEDisableLocalhostProtection(true), // as in ServeStreamableHTTP
 	)
 
 	mux := http.NewServeMux()
