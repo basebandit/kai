@@ -11,7 +11,7 @@ description: Go conventions for Kai. Use when adding or changing an MCP tool, a 
 2. **Handler** in `tools/<resource>.go`: read arguments with a checked type assertion (`v, ok := args["x"].(string)`), call the operator, wrap the result.
 3. **Declaration** in the `Register…Tools` function, with one annotation helper from `tools/annotations.go`. The annotation is functional: `--read-only` registers only tools marked read-only.
 4. **Registration** of a new `Register…Tools` function in `registerAllTools` in `cmd/kai/main.go`.
-5. **RBAC** in `deploy/` and the feature list in `README.md`.
+5. **RBAC** in `deploy/`, and Features in `README.md` when the tool adds a new capability.
 
 Done when the operator and the handler each have a test for success and for
 failure, and the checks in `AGENTS.md` pass.
@@ -26,9 +26,9 @@ failure, and the checks in `AGENTS.md` pass.
 ## Server flags
 
 A flag becomes a `ServerOption` (root package) or an `Option` (`cluster`), so
-that library users get it too. `main` only parses and wires. List it in the CLI
-Options of `README.md`. Secrets also get an environment variable, because flags
-show in the process list.
+that library users get it too. `main` only parses and wires. `kai -help` is the
+full flag list; `README.md` covers only the flags most users need. Secrets also
+get an environment variable, because flags show in the process list.
 
 `Dockerfile` copies directories by name. A new top-level package needs a `COPY`
 line, or the image build fails while `go build` passes.
