@@ -1,13 +1,10 @@
 package cluster
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,18 +14,19 @@ import (
 	"time"
 
 	"github.com/basebandit/kai"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
-	"k8s.io/client-go/tools/portforward"
-	"k8s.io/client-go/transport/spdy"
 	"k8s.io/client-go/util/homedir"
 )
 
-// Manager maintains connections to Kubernetes clusters
+// Manager maintains connections to Kubernetes clusters. It is safe for
+// concurrent use: HTTP transports serve tool calls in parallel.
 type Manager struct {
+	// mu guards every field below it up to requestTimeout. It is never held
+	// across a call to a Kubernetes API server.
+	mu               sync.RWMutex
 	kubeconfigs      map[string]string
 	restConfigs      map[string]*rest.Config
 	clients          map[string]kubernetes.Interface
@@ -36,7 +34,13 @@ type Manager struct {
 	contexts         map[string]*kai.ContextInfo
 	currentContext   string
 	currentNamespace string
-	requestTimeout   time.Duration
+
+	requestTimeout time.Duration
+
+	// pfMu guards the port-forward fields.
+	pfMu       sync.RWMutex
+	pfSessions map[string]*PortForwardSession
+	pfCounter  int
 }
 
 // Option configures a Manager.
@@ -64,6 +68,7 @@ func New(opts ...Option) *Manager {
 		contexts:         make(map[string]*kai.ContextInfo),
 		currentNamespace: "default",
 		requestTimeout:   30 * time.Second,
+		pfSessions:       make(map[string]*PortForwardSession),
 	}
 	for _, opt := range opts {
 		opt(cm)
@@ -83,7 +88,7 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 		name = "in-cluster"
 	}
 
-	if _, exists := cm.contexts[name]; exists {
+	if cm.hasContext(name) {
 		return fmt.Errorf("context %s already exists", name)
 	}
 
@@ -112,6 +117,13 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 		ServerURL:  config.Host,
 		ConfigPath: "",
 		IsActive:   true,
+	}
+
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
+	if _, exists := cm.contexts[name]; exists {
+		return fmt.Errorf("context %s already exists", name)
 	}
 
 	cm.kubeconfigs[name] = ""
@@ -144,7 +156,7 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 		return err
 	}
 
-	if _, exists := cm.contexts[name]; exists {
+	if cm.hasContext(name) {
 		return fmt.Errorf("context %s already exists", name)
 	}
 
@@ -179,6 +191,9 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 		return err
 	}
 
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
 	for sourceName, clients := range loaded {
 		uniqueName := fmt.Sprintf("%s-%s", name, sourceName)
 		if _, exists := cm.contexts[uniqueName]; exists {
@@ -201,8 +216,19 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 	return nil
 }
 
+func (cm *Manager) hasContext(name string) bool {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
+	_, exists := cm.contexts[name]
+	return exists
+}
+
 // DeleteContext removes a context from the manager
 func (cm *Manager) DeleteContext(name string) error {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
 	if _, exists := cm.contexts[name]; !exists {
 		slog.Debug("context not found for deletion", slog.String("context", name))
 		return fmt.Errorf("context %s not found", name)
@@ -230,6 +256,9 @@ func (cm *Manager) DeleteContext(name string) error {
 
 // GetContextInfo returns detailed information about a specific context
 func (cm *Manager) GetContextInfo(name string) (*kai.ContextInfo, error) {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	contextInfo, exists := cm.contexts[name]
 	if !exists {
 		return nil, fmt.Errorf("context %s not found", name)
@@ -241,6 +270,9 @@ func (cm *Manager) GetContextInfo(name string) (*kai.ContextInfo, error) {
 
 // RenameContext renames an existing context
 func (cm *Manager) RenameContext(oldName, newName string) error {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
 	if oldName == newName {
 		return errors.New("old and new context names cannot be the same")
 	}
@@ -276,6 +308,9 @@ func (cm *Manager) RenameContext(oldName, newName string) error {
 
 // ListContexts returns all available contexts
 func (cm *Manager) ListContexts() []*kai.ContextInfo {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	contexts := make([]*kai.ContextInfo, 0, len(cm.contexts))
 	for _, contextInfo := range cm.contexts {
 		contextCopy := *contextInfo
@@ -289,6 +324,9 @@ func (cm *Manager) ListContexts() []*kai.ContextInfo {
 
 // GetClient returns the Kubernetes client for a specific cluster
 func (cm *Manager) GetClient(clusterName string) (kubernetes.Interface, error) {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	client, exists := cm.clients[clusterName]
 	if !exists {
 		return nil, fmt.Errorf("cluster %s not found", clusterName)
@@ -298,6 +336,9 @@ func (cm *Manager) GetClient(clusterName string) (kubernetes.Interface, error) {
 
 // GetDynamicClient returns the dynamic client for a specific cluster
 func (cm *Manager) GetDynamicClient(clusterName string) (dynamic.Interface, error) {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	client, exists := cm.dynamicClients[clusterName]
 	if !exists {
 		return nil, fmt.Errorf("cluster %s not found", clusterName)
@@ -307,6 +348,9 @@ func (cm *Manager) GetDynamicClient(clusterName string) (dynamic.Interface, erro
 
 // GetCurrentClient returns the client for the current context
 func (cm *Manager) GetCurrentClient() (kubernetes.Interface, error) {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	if len(cm.clients) == 0 {
 		return nil, errors.New("no clusters configured - use the load_kubeconfig tool first")
 	}
@@ -320,6 +364,9 @@ func (cm *Manager) GetCurrentClient() (kubernetes.Interface, error) {
 
 // GetCurrentDynamicClient returns the dynamic client for the current context
 func (cm *Manager) GetCurrentDynamicClient() (dynamic.Interface, error) {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	if len(cm.dynamicClients) == 0 {
 		return nil, errors.New("no clusters configured - use the load_kubeconfig tool first")
 	}
@@ -333,6 +380,9 @@ func (cm *Manager) GetCurrentDynamicClient() (dynamic.Interface, error) {
 
 // SetCurrentNamespace sets the current namespace
 func (cm *Manager) SetCurrentNamespace(namespace string) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
 	if namespace == "" {
 		namespace = "default"
 	}
@@ -341,11 +391,17 @@ func (cm *Manager) SetCurrentNamespace(namespace string) {
 
 // GetCurrentNamespace returns the current namespace
 func (cm *Manager) GetCurrentNamespace() string {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	return cm.currentNamespace
 }
 
 // ListClusters returns a list of all configured clusters
 func (cm *Manager) ListClusters() []string {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	clusters := make([]string, 0, len(cm.clients))
 	for name := range cm.clients {
 		clusters = append(clusters, name)
@@ -355,6 +411,9 @@ func (cm *Manager) ListClusters() []string {
 
 // SetCurrentContext sets the current context and updates the kubeconfig file
 func (cm *Manager) SetCurrentContext(contextName string) error {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
 	if _, exists := cm.clients[contextName]; !exists {
 		slog.Debug("context not found", slog.String("context", contextName))
 		return fmt.Errorf("cluster %s not found", contextName)
@@ -388,6 +447,9 @@ func (cm *Manager) SetCurrentContext(contextName string) error {
 
 // GetCurrentContext returns the current context name
 func (cm *Manager) GetCurrentContext() string {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+
 	return cm.currentContext
 }
 
@@ -501,10 +563,11 @@ func (cm *Manager) clientsForConfig(config *rest.Config) (*contextClients, error
 	return &contextClients{config: config, typed: clientset, dynamic: dynamicClient}, nil
 }
 
-// testConnection tests the connection to the Kubernetes cluster
+// testConnection checks that the API server is reachable. It asks for the server
+// version rather than listing a resource, so a narrowly scoped ServiceAccount
+// can still start.
 func testConnection(client kubernetes.Interface) error {
-	_, err := client.CoreV1().Namespaces().List(context.Background(), metav1.ListOptions{Limit: 1})
-	if err != nil {
+	if _, err := client.Discovery().ServerVersion(); err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
 	}
 	return nil
@@ -559,202 +622,4 @@ func detectInClusterNamespace(customPath string) string {
 
 func ptr[T any](v T) *T {
 	return &v
-}
-
-// PortForwardSession represents an active port forwarding session
-type PortForwardSession struct {
-	ID         string
-	Namespace  string
-	Target     string
-	TargetType string
-	LocalPort  int
-	RemotePort int
-	PodName    string
-	stopChan   chan struct{}
-}
-
-// portForwardSessions tracks active port forward sessions
-var (
-	portForwardSessions = make(map[string]*PortForwardSession)
-	pfMutex             sync.RWMutex
-	pfCounter           int
-)
-
-// StartPortForward initiates a port forwarding session
-func (cm *Manager) StartPortForward(
-	ctx context.Context,
-	namespace string,
-	targetType string,
-	targetName string,
-	localPort int,
-	remotePort int,
-) (*PortForwardSession, error) {
-	currentContext := cm.GetCurrentContext()
-	config, exists := cm.restConfigs[currentContext]
-	if !exists {
-		return nil, fmt.Errorf("config not found for context %s", currentContext)
-	}
-
-	client, err := cm.GetCurrentClient()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get client: %w", err)
-	}
-
-	if namespace == "" {
-		namespace = cm.GetCurrentNamespace()
-	}
-
-	podName := targetName
-	if targetType == "service" {
-		svc, err := client.CoreV1().Services(namespace).Get(ctx, targetName, metav1.GetOptions{})
-		if err != nil {
-			return nil, fmt.Errorf("service %q not found: %w", targetName, err)
-		}
-
-		if len(svc.Spec.Selector) == 0 {
-			return nil, fmt.Errorf("service %q has no selector", targetName)
-		}
-
-		var labelParts []string
-		for k, v := range svc.Spec.Selector {
-			labelParts = append(labelParts, fmt.Sprintf("%s=%s", k, v))
-		}
-
-		pods, err := client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
-			LabelSelector: strings.Join(labelParts, ","),
-		})
-		if err != nil {
-			return nil, fmt.Errorf("failed to list pods: %w", err)
-		}
-
-		if len(pods.Items) == 0 {
-			return nil, fmt.Errorf("no pods found for service %q", targetName)
-		}
-
-		found := false
-		for _, pod := range pods.Items {
-			if pod.Status.Phase == "Running" {
-				podName = pod.Name
-				found = true
-				break
-			}
-		}
-		if !found {
-			return nil, fmt.Errorf("no running pods found for service %q", targetName)
-		}
-	}
-
-	_, err = client.CoreV1().Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("pod %q not found in namespace %q: %w", podName, namespace, err)
-	}
-
-	reqURL, err := url.Parse(fmt.Sprintf("%s/api/v1/namespaces/%s/pods/%s/portforward",
-		config.Host, namespace, podName))
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse URL: %w", err)
-	}
-
-	transport, upgrader, err := spdy.RoundTripperFor(config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create round tripper: %w", err)
-	}
-
-	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, reqURL)
-
-	pfMutex.Lock()
-	pfCounter++
-	sessionID := fmt.Sprintf("pf-%d", pfCounter)
-	pfMutex.Unlock()
-
-	stopChan := make(chan struct{}, 1)
-	readyChan := make(chan struct{})
-
-	ports := []string{fmt.Sprintf("%d:%d", localPort, remotePort)}
-
-	fw, err := portforward.New(dialer, ports, stopChan, readyChan, nil, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create port forwarder: %w", err)
-	}
-
-	session := &PortForwardSession{
-		ID:         sessionID,
-		Namespace:  namespace,
-		Target:     targetName,
-		TargetType: targetType,
-		LocalPort:  localPort,
-		RemotePort: remotePort,
-		PodName:    podName,
-		stopChan:   stopChan,
-	}
-
-	go func() {
-		if err := fw.ForwardPorts(); err != nil {
-			pfMutex.Lock()
-			delete(portForwardSessions, sessionID)
-			pfMutex.Unlock()
-		}
-	}()
-
-	select {
-	case <-readyChan:
-	case <-ctx.Done():
-		close(stopChan)
-		return nil, ctx.Err()
-	}
-
-	forwardedPorts, err := fw.GetPorts()
-	if err == nil && len(forwardedPorts) > 0 {
-		session.LocalPort = int(forwardedPorts[0].Local)
-	}
-
-	pfMutex.Lock()
-	portForwardSessions[sessionID] = session
-	pfMutex.Unlock()
-
-	slog.Info("port forward started",
-		slog.String("session_id", sessionID),
-		slog.String("namespace", namespace),
-		slog.String("target_type", targetType),
-		slog.String("target", targetName),
-		slog.String("pod", podName),
-		slog.Int("local_port", session.LocalPort),
-		slog.Int("remote_port", remotePort),
-	)
-
-	return session, nil
-}
-
-// StopPortForward stops a port forwarding session
-func (cm *Manager) StopPortForward(sessionID string) error {
-	pfMutex.Lock()
-	defer pfMutex.Unlock()
-
-	session, exists := portForwardSessions[sessionID]
-	if !exists {
-		slog.Debug("port forward session not found", slog.String("session_id", sessionID))
-		return fmt.Errorf("port forward session %q not found", sessionID)
-	}
-
-	close(session.stopChan)
-	delete(portForwardSessions, sessionID)
-
-	slog.Info("port forward stopped",
-		slog.String("session_id", sessionID),
-		slog.String("target", session.Target),
-	)
-
-	return nil
-}
-
-// ListPortForwards returns all active port forwarding sessions
-func (cm *Manager) ListPortForwards() []*PortForwardSession {
-	pfMutex.RLock()
-	defer pfMutex.RUnlock()
-
-	sessions := make([]*PortForwardSession, 0, len(portForwardSessions))
-	for _, session := range portForwardSessions {
-		sessions = append(sessions, session)
-	}
-	return sessions
 }
