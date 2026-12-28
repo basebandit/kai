@@ -17,6 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -666,9 +667,9 @@ func (d *Deployment) RolloutHistory(ctx context.Context, cm kai.ClusterManager) 
 		namespace = cm.GetCurrentNamespace()
 	}
 
-	deployment, err := client.AppsV1().Deployments(namespace).Get(timeoutCtx, d.Name, metav1.GetOptions{})
+	deployment, err := observedDeployment(timeoutCtx, client, namespace, d.Name)
 	if err != nil {
-		return result, fmt.Errorf("failed to get deployment: %w", err)
+		return result, err
 	}
 
 	replicaSets, err := client.AppsV1().ReplicaSets(namespace).List(timeoutCtx, metav1.ListOptions{
@@ -720,9 +721,9 @@ func (d *Deployment) tryRolloutUndo(ctx context.Context, cm kai.ClusterManager, 
 		namespace = cm.GetCurrentNamespace()
 	}
 
-	deployment, err := client.AppsV1().Deployments(namespace).Get(timeoutCtx, d.Name, metav1.GetOptions{})
+	deployment, err := observedDeployment(timeoutCtx, client, namespace, d.Name)
 	if err != nil {
-		return result, fmt.Errorf("failed to get deployment: %w", err)
+		return result, err
 	}
 
 	if deployment.Spec.Paused {
@@ -759,6 +760,27 @@ func (d *Deployment) tryRolloutUndo(ctx context.Context, cm kai.ClusterManager, 
 	}
 
 	return result, nil
+}
+
+// observedDeployment returns the deployment once its controller has processed the
+// latest change. Until then the newest revision is missing from the ReplicaSets.
+func observedDeployment(ctx context.Context, client kubernetes.Interface, namespace, name string) (*appsv1.Deployment, error) {
+	var deployment *appsv1.Deployment
+	err := wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 10*time.Second, true, func(ctx context.Context) (bool, error) {
+		var err error
+		deployment, err = client.AppsV1().Deployments(namespace).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return false, fmt.Errorf("failed to get deployment: %w", err)
+		}
+		return deployment.Status.ObservedGeneration >= deployment.Generation, nil
+	})
+	if deployment != nil && wait.Interrupted(err) {
+		return nil, fmt.Errorf("kubernetes has not processed the latest change to deployment %q yet, try again: %w", name, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return deployment, nil
 }
 
 // findRevision returns the ReplicaSet that holds a revision of the deployment.
