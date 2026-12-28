@@ -3,8 +3,10 @@ package kai
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,13 +14,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// freeAddr returns a loopback address that was free a moment ago.
+var usedAddrs sync.Map
+
+// freeAddr returns a loopback address that was free a moment ago. The system may
+// offer a released port again, so it never returns the same address twice.
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer func() { _ = l.Close() }()
-	return l.Addr().String()
+	for {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		addr := l.Addr().String()
+		require.NoError(t, l.Close())
+		if _, used := usedAddrs.LoadOrStore(addr, true); !used {
+			return addr
+		}
+	}
 }
 
 // startServer runs serve in the background, waits until it answers /healthz,
@@ -27,7 +37,13 @@ func startServer(t *testing.T, serve func(addr string) error) (string, <-chan er
 	t.Helper()
 	addr := freeAddr(t)
 	done := make(chan error, 1)
-	go func() { done <- serve(addr) }()
+	go func() {
+		err := serve(addr)
+		if err != nil {
+			slog.Error("server stopped", slog.String("error", err.Error()))
+		}
+		done <- err
+	}()
 
 	base := "http://" + addr
 	require.Eventually(t, func() bool {
