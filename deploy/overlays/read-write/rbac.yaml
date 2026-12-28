@@ -1,0 +1,32 @@
+# Workload changes only. Secrets, RBAC, nodes and namespaces stay out of reach;
+# add rules here if you need the tools that touch them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kai-write
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, persistentvolumeclaims, pods, services]
+    verbs: [create, delete, patch, update]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [create, delete, patch, update]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [create, delete, patch, update]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [create, delete, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kai-write
+subjects:
+  - kind: ServiceAccount
+    name: kai
+    namespace: kai
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kai-write

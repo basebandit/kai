@@ -1,12 +1,8 @@
-# TEST ONLY.
+# Runs Kai under kagent with read-only access.
 #
-# This binds Kai's ServiceAccount to cluster-admin. Combined with the currently
-# unauthenticated /mcp endpoint, anyone who can reach the Service has full
-# cluster control. Use it only on a throwaway/local cluster, do not expose the
-# Service, and tear it down afterwards.
-#
-# For real deployments, replace the cluster-admin binding with a ClusterRole
-# scoped to the verbs and resources you actually use.
+# The MCP endpoint here has no token: anyone who can reach the Service can read
+# what the kai-read role below allows. Keep the Service inside the cluster, or use
+# deploy/base, which adds a token and a NetworkPolicy.
 #
 # Requires the kmcp controller (kagent) installed and the `kagent` namespace.
 # Apply with: kubectl apply -f deploy/kagent/kai.example.yaml
@@ -16,10 +12,53 @@ metadata:
   name: kai
   namespace: kagent
 ---
+# Read access to what Kai's tools show. Secrets are left out on purpose: Kai masks
+# their values, but the ServiceAccount token could be used to read them directly.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kai-read
+rules:
+  - apiGroups: [""]
+    resources:
+      - configmaps
+      - endpoints
+      - events
+      - namespaces
+      - nodes
+      - persistentvolumeclaims
+      - persistentvolumes
+      - pods
+      - pods/log
+      - serviceaccounts
+      - services
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [daemonsets, deployments, replicasets, statefulsets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings, clusterroles, rolebindings, roles]
+    verbs: [get, list, watch]
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes, pods]
+    verbs: [get, list]
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: kai-cluster-admin
+  name: kai-read
 subjects:
   - kind: ServiceAccount
     name: kai
@@ -27,7 +66,7 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: cluster-admin
+  name: kai-read
 ---
 apiVersion: kagent.dev/v1alpha1
 kind: MCPServer
@@ -40,13 +79,14 @@ spec:
     targetPort: 8080
     path: /mcp
   deployment:
-    image: cyclon/kai:v1.0.0
+    image: ghcr.io/basebandit/kai:v1.3.0
     port: 8080
     cmd: /kai
     args:
       - "-transport=streamable-http"
       - "-sse-addr=:8080"
       - "-in-cluster"
+      - "-read-only"
     serviceAccountName: kai
     resources:
       requests:

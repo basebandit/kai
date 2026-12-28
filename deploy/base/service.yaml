@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kai
+  labels:
+    app.kubernetes.io/name: kai
+spec:
+  selector:
+    app.kubernetes.io/name: kai
+  ports:
+    - name: mcp
+      port: 8080
+      targetPort: mcp
+    - name: metrics
+      port: 9090
+      targetPort: metrics

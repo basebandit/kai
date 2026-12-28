@@ -1,0 +1,19 @@
+# Lets in only pods from namespaces that opt in with the label
+# kai.basebandit.github.io/client=true. Needs a CNI that enforces NetworkPolicy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kai
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kai
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kai.basebandit.github.io/client: "true"
+      ports:
+        - port: mcp
+        - port: metrics

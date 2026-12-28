@@ -1,0 +1,17 @@
+# Lets Kai change workloads. Whoever holds the token can then run any container
+# in any namespace, so prefer the read-only base where it is enough.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - rbac.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: kai
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/args/4
+        value: -read-only
+      - op: remove
+        path: /spec/template/spec/containers/0/args/4
