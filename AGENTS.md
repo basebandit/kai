@@ -26,8 +26,8 @@ PR. A refactor passes the same tests before and after.
 ```sh
 go vet ./... && golangci-lint run && go test -race ./...   # before every commit
 
-# Real API server; use a disposable cluster. For apply, paging and client changes.
-KAI_TEST_KUBECONFIG=<path> go test -tags integration -run Integration ./cluster
+# Starts a real API server, no cluster needed. For apply, paging, client and transport changes.
+.github/scripts/with-apiserver.sh go test -tags integration -run Integration ./cluster ./cmd/kai
 ```
 
 Change dependencies with the Go command instead of editing versions by hand:
