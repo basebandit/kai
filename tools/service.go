@@ -239,7 +239,7 @@ func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -253,12 +253,12 @@ func getServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx c
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -280,7 +280,7 @@ func getServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx c
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -296,27 +296,27 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		portsArg, ok := request.GetArguments()["ports"]
 		if !ok || portsArg == nil {
-			return mcp.NewToolResultText(errMissingPorts), nil
+			return mcp.NewToolResultError(errMissingPorts), nil
 		}
 
 		portsArray, ok := portsArg.([]interface{})
 		if !ok || len(portsArray) == 0 {
-			return mcp.NewToolResultText(errEmptyPorts), nil
+			return mcp.NewToolResultError(errEmptyPorts), nil
 		}
 
 		ports, err := processPortsArray(portsArray)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Invalid ports configuration: %v", err)), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Invalid ports configuration: %v", err)), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -333,7 +333,7 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 				"ExternalName": true,
 			}
 			if !validTypes[typeArg] {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid service type: %s", typeArg)), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid service type: %s", typeArg)), nil
 			}
 			serviceType = typeArg
 		} else {
@@ -376,7 +376,7 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 				"ClientIP": true,
 			}
 			if !validAffinities[sessionAffinityArg] {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid session affinity: %s", sessionAffinityArg)), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid session affinity: %s", sessionAffinityArg)), nil
 			}
 			sessionAffinity = sessionAffinityArg
 		}
@@ -393,7 +393,7 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 		params.SessionAffinity = sessionAffinity
 
 		if params.Type == "ExternalName" && params.ExternalName == "" {
-			return mcp.NewToolResultText("ExternalName must be specified for ExternalName service type"), nil
+			return mcp.NewToolResultError("ExternalName must be specified for ExternalName service type"), nil
 		}
 
 		service := factory.NewService(params)
@@ -404,7 +404,7 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -428,7 +428,7 @@ func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 		if nameOk && nameArg != nil {
 			name, ok := nameArg.(string)
 			if !ok || name == "" {
-				return mcp.NewToolResultText(errEmptyName), nil
+				return mcp.NewToolResultError(errEmptyName), nil
 			}
 			params.Name = name
 		}
@@ -437,16 +437,16 @@ func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 		if labelsOk && labelsArg != nil {
 			labels, ok := labelsArg.(map[string]interface{})
 			if !ok {
-				return mcp.NewToolResultText(errMissingLabels), nil
+				return mcp.NewToolResultError(errMissingLabels), nil
 			}
 			if len(labels) == 0 {
-				return mcp.NewToolResultText(errEmptyLabels), nil
+				return mcp.NewToolResultError(errEmptyLabels), nil
 			}
 			params.Labels = labels
 		}
 
 		if !nameOk && !labelsOk {
-			return mcp.NewToolResultText(errNoNameOrLabelsParams), nil
+			return mcp.NewToolResultError(errNoNameOrLabelsParams), nil
 		}
 
 		service := factory.NewService(params)
@@ -458,7 +458,7 @@ func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 				slog.String("namespace", params.Namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -592,12 +592,12 @@ func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -625,7 +625,7 @@ func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 		if portsArg, ok := request.GetArguments()["ports"].([]interface{}); ok && len(portsArg) > 0 {
 			ports, err := processPortsArray(portsArg)
 			if err != nil {
-				return mcp.NewToolResultText(err.Error()), nil
+				return mcp.NewToolResultError(err.Error()), nil
 			}
 			params.Ports = ports
 		}
@@ -655,7 +655,7 @@ func updateServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ct
 		service := factory.NewService(params)
 		resultText, err := service.Update(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -666,22 +666,22 @@ func patchServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		patchArg, ok := request.GetArguments()["patch"]
 		if !ok || patchArg == nil {
-			return mcp.NewToolResultText("missing required parameter: patch"), nil
+			return mcp.NewToolResultError("missing required parameter: patch"), nil
 		}
 
 		patchData, ok := patchArg.(map[string]interface{})
 		if !ok {
-			return mcp.NewToolResultText("patch parameter must be an object"), nil
+			return mcp.NewToolResultError("patch parameter must be an object"), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -697,7 +697,7 @@ func patchServiceHandler(cm kai.ClusterManager, factory ServiceFactory) func(ctx
 		service := factory.NewService(params)
 		resultText, err := service.Patch(ctx, cm, patchData)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil

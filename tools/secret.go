@@ -148,12 +148,12 @@ func createSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -168,7 +168,7 @@ func createSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 
 		if typeArg, ok := request.GetArguments()["type"].(string); ok && typeArg != "" {
 			if err := validateSecretType(typeArg); err != nil {
-				return mcp.NewToolResultText(err.Error()), nil
+				return mcp.NewToolResultError(err.Error()), nil
 			}
 			params.Type = typeArg
 		}
@@ -197,7 +197,7 @@ func createSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to create Secret: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to create Secret: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -210,12 +210,12 @@ func getSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx con
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -236,7 +236,7 @@ func getSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx con
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get Secret: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get Secret: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -279,7 +279,7 @@ func listSecretsHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx c
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list Secrets: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list Secrets: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -292,12 +292,12 @@ func deleteSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -318,7 +318,7 @@ func deleteSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete Secret: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete Secret: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -331,12 +331,12 @@ func updateSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -351,7 +351,7 @@ func updateSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 
 		if typeArg, ok := request.GetArguments()["type"].(string); ok && typeArg != "" {
 			if err := validateSecretType(typeArg); err != nil {
-				return mcp.NewToolResultText(err.Error()), nil
+				return mcp.NewToolResultError(err.Error()), nil
 			}
 			params.Type = typeArg
 		}
@@ -380,7 +380,7 @@ func updateSecretHandler(cm kai.ClusterManager, factory SecretFactory) func(ctx 
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to update Secret: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to update Secret: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil

@@ -10,6 +10,7 @@ import (
 
 	"github.com/basebandit/kai"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 )
@@ -48,9 +49,9 @@ func (p *Pod) Create(ctx context.Context, cm kai.ClusterManager) (string, error)
 	defer cancel()
 
 	// Verify the namespace exists
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, p.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, p.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace %q not found: %w", p.Namespace, err)
+		return result, err
 	}
 
 	pod := &corev1.Pod{
@@ -225,27 +226,24 @@ func (p *Pod) Get(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	}
 
 	// Verify the namespace exists
-	_, err = client.CoreV1().Namespaces().Get(ctx, p.Namespace, metav1.GetOptions{})
+	err = checkNamespace(ctx, client, p.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace '%s' not found: %v", p.Namespace, err)
+		return result, err
 	}
 
 	// Use retry for potential transient issues
 	var pod *corev1.Pod
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		// Only retry on transient errors
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
 		pod, getErr = client.CoreV1().Pods(p.Namespace).Get(ctx, p.Name, metav1.GetOptions{})
 		return getErr
 	})
 
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			return result, fmt.Errorf("pod '%s' not found in namespace '%s'", p.Name, p.Namespace)
 		}
-		return result, fmt.Errorf("failed to get pod '%s' in namespace '%s': %v", p.Name, p.Namespace, err)
+		return result, fmt.Errorf("failed to get pod '%s' in namespace '%s': %w", p.Name, p.Namespace, err)
 	}
 
 	return formatPod(pod), nil
@@ -255,7 +253,7 @@ func (p *Pod) List(ctx context.Context, cm kai.ClusterManager, limit int64, labe
 	var result string
 	client, err := cm.GetCurrentClient()
 	if err != nil {
-		return result, nil
+		return result, fmt.Errorf("error getting client: %w", err)
 	}
 
 	listOptions := metav1.ListOptions{
@@ -284,9 +282,9 @@ func (p *Pod) List(ctx context.Context, cm kai.ClusterManager, limit int64, labe
 		resultText = "Pods across all namespaces:\n"
 	} else {
 		// First verify the namespace exists
-		_, err = client.CoreV1().Namespaces().Get(timeoutCtx, p.Namespace, metav1.GetOptions{})
+		err = checkNamespace(timeoutCtx, client, p.Namespace)
 		if err != nil {
-			return result, fmt.Errorf("namespace %q not found: %v", p.Namespace, err)
+			return result, err
 		}
 
 		pods, listErr = client.CoreV1().Pods(p.Namespace).List(timeoutCtx, listOptions)
@@ -312,16 +310,16 @@ func (p *Pod) Delete(ctx context.Context, cm kai.ClusterManager, force bool) (st
 
 	client, err := cm.GetCurrentClient()
 	if err != nil {
-		return result, fmt.Errorf("error: %v", err)
+		return result, fmt.Errorf("error: %w", err)
 	}
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	// verify namespace exists
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, p.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, p.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace %q not found: %v", p.Namespace, err)
+		return result, err
 	}
 
 	// verify the pod exists
@@ -338,7 +336,7 @@ func (p *Pod) Delete(ctx context.Context, cm kai.ClusterManager, force bool) (st
 
 	err = client.CoreV1().Pods(p.Namespace).Delete(timeoutCtx, p.Name, deleteOptions)
 	if err != nil {
-		return result, fmt.Errorf("failed to delete pod %q in namespace %q: %v", p.Name, p.Namespace, err)
+		return result, fmt.Errorf("failed to delete pod %q in namespace %q: %w", p.Name, p.Namespace, err)
 	}
 
 	return fmt.Sprintf("Successfully delete pod %q in namespace %q", p.Name, p.Namespace), nil
@@ -349,25 +347,25 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 
 	client, err := cm.GetCurrentClient()
 	if err != nil {
-		return result, fmt.Errorf("error: %v", err)
+		return result, fmt.Errorf("error: %w", err)
 	}
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	// verify the namespace exists
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, p.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, p.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace %q not found: %v", p.Namespace, err)
+		return result, err
 	}
 
 	// Get the pod to find the container name if not specified and verify pod exists
 	pod, err := client.CoreV1().Pods(p.Namespace).Get(timeoutCtx, p.Name, metav1.GetOptions{})
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			return result, fmt.Errorf("pod '%s' not found in namespace '%s'", p.Name, p.Namespace)
 		}
-		return result, fmt.Errorf("failed to get pod '%s' in namespace '%s': %v", p.Name, p.Namespace, err)
+		return result, fmt.Errorf("failed to get pod '%s' in namespace '%s': %w", p.Name, p.Namespace, err)
 	}
 
 	// Check if pod is running or has run before
@@ -422,10 +420,7 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 
 	// Get the logs with retry for transient errors
 	var logsStream io.ReadCloser
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		// Retry on network errors
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		logsReq := client.CoreV1().Pods(p.Namespace).GetLogs(p.Name, logOptions)
 		var streamErr error
 		logsStream, streamErr = logsReq.Stream(timeoutCtx)
@@ -433,7 +428,7 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 	})
 
 	if err != nil {
-		return result, fmt.Errorf("failed to stream logs: %v", err)
+		return result, fmt.Errorf("failed to stream logs: %w", err)
 	}
 	defer func() { _ = logsStream.Close() }()
 
@@ -441,7 +436,7 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 	maxSize := 100 * 1024 // Limit to ~100KB of logs
 	logs, err := io.ReadAll(io.LimitReader(logsStream, int64(maxSize)))
 	if err != nil {
-		return result, fmt.Errorf("failed to read logs: %v", err)
+		return result, fmt.Errorf("failed to read logs: %w", err)
 	}
 
 	if len(logs) == 0 {

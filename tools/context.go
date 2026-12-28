@@ -124,7 +124,7 @@ func getCurrentContextHandler(cm kai.ClusterManager) func(ctx context.Context, r
 
 		contextInfo, err := cm.GetContextInfo(currentContext)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Error getting context info: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Error getting context info: %s", err.Error())), nil
 		}
 
 		result := fmt.Sprintf("Current context: %s\n", contextInfo.Name)
@@ -142,17 +142,17 @@ func switchContextHandler(cm kai.ClusterManager) func(ctx context.Context, reque
 		slog.Debug("tool invoked", slog.String("tool", "switch_context"))
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText("Required parameter 'name' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText("Parameter 'name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
 		}
 
 		if err := cm.SetCurrentContext(name); err != nil {
 			slog.Warn("failed to switch context", slog.String("context", name), slog.String("error", err.Error()))
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to switch context: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to switch context: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(fmt.Sprintf("Switched to context '%s'", name)), nil
@@ -164,12 +164,12 @@ func loadKubeconfigHandler(cm kai.ClusterManager) func(ctx context.Context, requ
 		slog.Debug("tool invoked", slog.String("tool", "load_kubeconfig"))
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText("Required parameter 'name' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText("Parameter 'name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
 		}
 
 		path := ""
@@ -179,7 +179,7 @@ func loadKubeconfigHandler(cm kai.ClusterManager) func(ctx context.Context, requ
 
 		if err := cm.LoadKubeConfig(name, path); err != nil {
 			slog.Warn("failed to load kubeconfig", slog.String("context", name), slog.String("path", path), slog.String("error", err.Error()))
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to load kubeconfig: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to load kubeconfig: %s", err.Error())), nil
 		}
 
 		configPath := path
@@ -196,17 +196,17 @@ func deleteContextHandler(cm kai.ClusterManager) func(ctx context.Context, reque
 		slog.Debug("tool invoked", slog.String("tool", "delete_context"))
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText("Required parameter 'name' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText("Parameter 'name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
 		}
 
 		if err := cm.DeleteContext(name); err != nil {
 			slog.Warn("failed to delete context", slog.String("context", name), slog.String("error", err.Error()))
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete context: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete context: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(fmt.Sprintf("Successfully deleted context '%s'", name)), nil
@@ -218,27 +218,27 @@ func renameContextHandler(cm kai.ClusterManager) func(ctx context.Context, reque
 		slog.Debug("tool invoked", slog.String("tool", "rename_context"))
 		oldNameArg, ok := request.GetArguments()["old_name"]
 		if !ok || oldNameArg == nil {
-			return mcp.NewToolResultText("Required parameter 'old_name' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'old_name' is missing"), nil
 		}
 
 		oldName, ok := oldNameArg.(string)
 		if !ok || oldName == "" {
-			return mcp.NewToolResultText("Parameter 'old_name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("Parameter 'old_name' must be a non-empty string"), nil
 		}
 
 		newNameArg, ok := request.GetArguments()["new_name"]
 		if !ok || newNameArg == nil {
-			return mcp.NewToolResultText("Required parameter 'new_name' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'new_name' is missing"), nil
 		}
 
 		newName, ok := newNameArg.(string)
 		if !ok || newName == "" {
-			return mcp.NewToolResultText("Parameter 'new_name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("Parameter 'new_name' must be a non-empty string"), nil
 		}
 
 		if err := cm.RenameContext(oldName, newName); err != nil {
 			slog.Warn("failed to rename context", slog.String("old_name", oldName), slog.String("new_name", newName), slog.String("error", err.Error()))
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to rename context: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to rename context: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(fmt.Sprintf("Successfully renamed context '%s' to '%s'", oldName, newName)), nil
@@ -250,18 +250,18 @@ func describeContextHandler(cm kai.ClusterManager) func(ctx context.Context, req
 		slog.Debug("tool invoked", slog.String("tool", "describe_context"))
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText("Required parameter 'name' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText("Parameter 'name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
 		}
 
 		contextInfo, err := cm.GetContextInfo(name)
 		if err != nil {
 			slog.Warn("failed to describe context", slog.String("context", name), slog.String("error", err.Error()))
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get context info: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get context info: %s", err.Error())), nil
 		}
 
 		var result strings.Builder

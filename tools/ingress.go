@@ -155,18 +155,18 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		rulesArg, hasRules := request.GetArguments()["rules"]
 		defaultBackendArg, hasDefaultBackend := request.GetArguments()["default_backend"]
 		if !hasRules && !hasDefaultBackend {
-			return mcp.NewToolResultText("Required parameter 'rules' or 'default_backend' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'rules' or 'default_backend' is missing"), nil
 		}
 
 		var rulesSlice []interface{}
@@ -175,7 +175,7 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 			rulesSlice, ok = rulesArg.([]interface{})
 			if !ok || len(rulesSlice) == 0 {
 				if !hasDefaultBackend {
-					return mcp.NewToolResultText("Parameter 'rules' must be a non-empty array"), nil
+					return mcp.NewToolResultError("Parameter 'rules' must be a non-empty array"), nil
 				}
 				rulesSlice = nil
 			}
@@ -207,7 +207,7 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 		if len(rulesSlice) > 0 {
 			rules, err := parseIngressRules(rulesSlice)
 			if err != nil {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid rules: %s", err.Error())), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid rules: %s", err.Error())), nil
 			}
 			params.Rules = rules
 		}
@@ -216,7 +216,7 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 		if hasDefaultBackend {
 			backend, err := parseIngressBackend(defaultBackendArg)
 			if err != nil {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid default backend: %s", err.Error())), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid default backend: %s", err.Error())), nil
 			}
 			params.DefaultBackend = backend
 		}
@@ -225,7 +225,7 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 		if tlsArg, ok := request.GetArguments()["tls"].([]interface{}); ok {
 			tls, err := parseIngressTLS(tlsArg)
 			if err != nil {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid TLS configuration: %s", err.Error())), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid TLS configuration: %s", err.Error())), nil
 			}
 			params.TLS = tls
 		}
@@ -238,7 +238,7 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to create Ingress: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to create Ingress: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -251,12 +251,12 @@ func getIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ctx c
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -277,7 +277,7 @@ func getIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ctx c
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get Ingress: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get Ingress: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -320,7 +320,7 @@ func listIngressesHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list Ingresses: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list Ingresses: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -333,12 +333,12 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -367,7 +367,7 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 		if rulesArg, ok := request.GetArguments()["rules"].([]interface{}); ok && len(rulesArg) > 0 {
 			rules, err := parseIngressRules(rulesArg)
 			if err != nil {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid rules: %s", err.Error())), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid rules: %s", err.Error())), nil
 			}
 			params.Rules = rules
 		}
@@ -376,7 +376,7 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 		if defaultBackendArg, ok := request.GetArguments()["default_backend"]; ok {
 			backend, err := parseIngressBackend(defaultBackendArg)
 			if err != nil {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid default backend: %s", err.Error())), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid default backend: %s", err.Error())), nil
 			}
 			params.DefaultBackend = backend
 		}
@@ -385,7 +385,7 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 		if tlsArg, ok := request.GetArguments()["tls"].([]interface{}); ok {
 			tls, err := parseIngressTLS(tlsArg)
 			if err != nil {
-				return mcp.NewToolResultText(fmt.Sprintf("Invalid TLS configuration: %s", err.Error())), nil
+				return mcp.NewToolResultError(fmt.Sprintf("Invalid TLS configuration: %s", err.Error())), nil
 			}
 			params.TLS = tls
 		}
@@ -398,7 +398,7 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to update Ingress: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to update Ingress: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -411,12 +411,12 @@ func deleteIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -437,7 +437,7 @@ func deleteIngressHandler(cm kai.ClusterManager, factory IngressFactory) func(ct
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete Ingress: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete Ingress: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil

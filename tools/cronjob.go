@@ -216,32 +216,32 @@ func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		scheduleArg, ok := request.GetArguments()["schedule"]
 		if !ok || scheduleArg == nil {
-			return mcp.NewToolResultText("schedule is required"), nil
+			return mcp.NewToolResultError("schedule is required"), nil
 		}
 
 		schedule, ok := scheduleArg.(string)
 		if !ok || schedule == "" {
-			return mcp.NewToolResultText("schedule cannot be empty"), nil
+			return mcp.NewToolResultError("schedule cannot be empty"), nil
 		}
 
 		imageArg, ok := request.GetArguments()["image"]
 		if !ok || imageArg == nil {
-			return mcp.NewToolResultText(errMissingImage), nil
+			return mcp.NewToolResultError(errMissingImage), nil
 		}
 
 		image, ok := imageArg.(string)
 		if !ok || image == "" {
-			return mcp.NewToolResultText(errEmptyImage), nil
+			return mcp.NewToolResultError(errEmptyImage), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -320,7 +320,7 @@ func createCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to create CronJob: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to create CronJob: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -333,12 +333,12 @@ func getCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx c
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -359,7 +359,7 @@ func getCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx c
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get CronJob: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get CronJob: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -402,7 +402,7 @@ func listCronJobsHandler(cm kai.ClusterManager, factory CronJobFactory) func(ctx
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list CronJobs: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list CronJobs: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -415,12 +415,12 @@ func deleteCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -441,7 +441,7 @@ func deleteCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete CronJob: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete CronJob: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -452,12 +452,12 @@ func updateCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -495,7 +495,7 @@ func updateCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 		cronJob := factory.NewCronJob(params)
 		result, err := cronJob.Update(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to update CronJob: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to update CronJob: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -506,12 +506,12 @@ func suspendCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(c
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -527,7 +527,7 @@ func suspendCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(c
 		cronJob := factory.NewCronJob(params)
 		result, err := cronJob.SetSuspended(ctx, cm, true)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to suspend CronJob: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to suspend CronJob: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -538,12 +538,12 @@ func resumeCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -559,7 +559,7 @@ func resumeCronJobHandler(cm kai.ClusterManager, factory CronJobFactory) func(ct
 		cronJob := factory.NewCronJob(params)
 		result, err := cronJob.SetSuspended(ctx, cm, false)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to resume CronJob: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to resume CronJob: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil

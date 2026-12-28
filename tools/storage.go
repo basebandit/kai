@@ -77,11 +77,11 @@ func RegisterStorageTools(s kai.ServerInterface, cm kai.ClusterManager) {
 func requireName(request mcp.CallToolRequest) (string, *mcp.CallToolResult) {
 	nameArg, ok := request.GetArguments()["name"]
 	if !ok || nameArg == nil {
-		return "", mcp.NewToolResultText(errMissingName)
+		return "", mcp.NewToolResultError(errMissingName)
 	}
 	name, ok := nameArg.(string)
 	if !ok || name == "" {
-		return "", mcp.NewToolResultText(errEmptyName)
+		return "", mcp.NewToolResultError(errEmptyName)
 	}
 	return name, nil
 }
@@ -92,7 +92,7 @@ func listPVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.
 		pv := cluster.PersistentVolume{}
 		result, err := pv.List(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list persistent volumes: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list persistent volumes: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -107,7 +107,7 @@ func getPVHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.C
 		pv := cluster.PersistentVolume{Name: name}
 		result, err := pv.Get(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get persistent volume: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get persistent volume: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -122,7 +122,7 @@ func deletePVHandler(cm kai.ClusterManager) func(ctx context.Context, request mc
 		pv := cluster.PersistentVolume{Name: name}
 		result, err := pv.Delete(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete persistent volume: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete persistent volume: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -157,7 +157,7 @@ func createPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 		}
 		result, err := pvc.Create(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to create PVC: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to create PVC: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -180,7 +180,7 @@ func listPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp
 		}
 		result, err := pvc.List(ctx, cm, allNamespaces, labelSelector)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list PVCs: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list PVCs: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -198,7 +198,7 @@ func getPVCHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.
 		}
 		result, err := pvc.Get(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get PVC: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get PVC: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -216,7 +216,7 @@ func deletePVCHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 		}
 		result, err := pvc.Delete(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete PVC: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete PVC: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -228,7 +228,7 @@ func listStorageClassHandler(cm kai.ClusterManager) func(ctx context.Context, re
 		sc := cluster.StorageClass{}
 		result, err := sc.List(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list storage classes: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list storage classes: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -243,7 +243,7 @@ func getStorageClassHandler(cm kai.ClusterManager) func(ctx context.Context, req
 		sc := cluster.StorageClass{Name: name}
 		result, err := sc.Get(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get storage class: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get storage class: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
