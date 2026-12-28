@@ -63,8 +63,8 @@ go install github.com/basebandit/kai/cmd/kai@latest
 A multi-arch image (linux/amd64, linux/arm64) is published on GHCR and Docker Hub:
 
 ```sh
-docker pull ghcr.io/basebandit/kai:v1.3.0
-docker run --rm ghcr.io/basebandit/kai:v1.3.0 -version
+docker pull ghcr.io/basebandit/kai:v1.3.1
+docker run --rm ghcr.io/basebandit/kai:v1.3.1 -version
 ```
 
 ## CLI Options
@@ -258,7 +258,7 @@ spec:
     targetPort: 8080
     path: /mcp
   deployment:
-    image: ghcr.io/basebandit/kai:v1.3.0
+    image: ghcr.io/basebandit/kai:v1.3.1
     port: 8080
     cmd: /kai
     args: ["-in-cluster", "-transport=streamable-http", "-sse-addr=:8080"]
