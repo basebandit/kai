@@ -66,7 +66,7 @@ func TestSwitchContextChangesCluster(t *testing.T) {
 	path := writeTwoContextKubeconfig(t, prod.URL, foo.URL)
 
 	cm := New()
-	require.NoError(t, cm.LoadKubeConfig("local", path))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", path))
 	assert.Equal(t, "local-prod", cm.GetCurrentContext())
 	assert.Equal(t, prod.URL, cm.restConfigs["local-prod"].Host)
 	assert.Equal(t, foo.URL, cm.restConfigs["local-foo-prod"].Host)
@@ -93,7 +93,7 @@ func TestSwitchContextAfterRename(t *testing.T) {
 	path := writeTwoContextKubeconfig(t, prod.URL, foo.URL)
 
 	cm := New()
-	require.NoError(t, cm.LoadKubeConfig("local", path))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", path))
 	require.NoError(t, cm.RenameContext("local-foo-prod", "staging"))
 	require.NoError(t, cm.SetCurrentContext("staging"))
 
@@ -117,7 +117,7 @@ func TestFailedSwitchLeavesStateUnchanged(t *testing.T) {
 	path := writeTwoContextKubeconfig(t, prod.URL, foo.URL)
 
 	cm := New()
-	require.NoError(t, cm.LoadKubeConfig("local", path))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", path))
 	require.NoError(t, os.Remove(path))
 
 	require.Error(t, cm.SetCurrentContext("local-foo-prod"))
@@ -139,7 +139,7 @@ func TestRequestTimeoutAppliesToEveryContext(t *testing.T) {
 	foo, _ := newCountingAPIServer(t)
 
 	cm := New(WithRequestTimeout(7e9))
-	require.NoError(t, cm.LoadKubeConfig("local", writeTwoContextKubeconfig(t, prod.URL, foo.URL)))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", writeTwoContextKubeconfig(t, prod.URL, foo.URL)))
 	for name, cfg := range cm.restConfigs {
 		assert.Equal(t, cm.RequestTimeout(), cfg.Timeout, name)
 	}
@@ -176,14 +176,14 @@ func TestLoadKubeConfigWithUnusableContext(t *testing.T) {
 
 	t.Run("skipped when it is not current", func(t *testing.T) {
 		cm := New()
-		require.NoError(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "good", srv.URL)))
+		require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", writeKubeconfig(t, "good", srv.URL)))
 		assert.Equal(t, "local-good", cm.GetCurrentContext())
 		assert.NotContains(t, cm.contexts, "local-bad")
 	})
 
 	t.Run("an error when it is current", func(t *testing.T) {
 		cm := New()
-		require.Error(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "bad", srv.URL)))
+		require.Error(t, cm.LoadKubeConfig(t.Context(), "local", writeKubeconfig(t, "bad", srv.URL)))
 		assert.Empty(t, cm.contexts)
 	})
 }
@@ -194,7 +194,7 @@ func TestLoadKubeConfigUnreachableCluster(t *testing.T) {
 	srv.Close()
 
 	cm := New()
-	require.ErrorContains(t, cm.LoadKubeConfig("local", path), "failed to connect to cluster")
+	require.ErrorContains(t, cm.LoadKubeConfig(t.Context(), "local", path), "failed to connect to cluster")
 	assert.Empty(t, cm.contexts)
 }
 
@@ -204,7 +204,7 @@ func TestDynamicClientWithoutActiveContext(t *testing.T) {
 	require.ErrorContains(t, err, "load_kubeconfig")
 
 	srv, _ := newCountingAPIServer(t)
-	require.NoError(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "good", srv.URL)))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", writeKubeconfig(t, "good", srv.URL)))
 	_, err = cm.GetCurrentDynamicClient()
 	require.NoError(t, err)
 

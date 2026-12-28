@@ -15,7 +15,7 @@ import (
 // Implementations of this interface can register tool handlers and serve MCP Call requests.
 type ServerInterface interface {
 	AddTool(mcp.Tool, server.ToolHandlerFunc)
-	Serve() error
+	Serve(ctx context.Context) error
 }
 
 // ClusterManager defines the contract for managing Kubernetes clusters.
@@ -28,7 +28,7 @@ type ClusterManager interface {
 	GetCurrentRESTMapper() (meta.RESTMapper, error)
 	GetDynamicClient(string) (dynamic.Interface, error)
 	ListClusters() []string
-	LoadKubeConfig(string, string) error
+	LoadKubeConfig(ctx context.Context, name, path string) error
 	SetCurrentContext(string) error
 	DeleteContext(string) error
 	GetContextInfo(string) (*ContextInfo, error)

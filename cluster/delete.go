@@ -48,7 +48,7 @@ func (d *Delete) Run(ctx context.Context, cm kai.ClusterManager) (string, error)
 // deleteObject deletes one object. A missing object is reported, not treated as
 // an error, so deleting an already-gone manifest is idempotent.
 func (d *Delete) deleteObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured, cm kai.ClusterManager) (string, error) {
-	ri, label, err := resourceFor(dyn, mapper, obj, d.Namespace, cm)
+	ri, label, err := resourceFor(ctx, dyn, mapper, obj, d.Namespace, cm)
 	if err != nil {
 		return "", err
 	}

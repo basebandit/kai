@@ -229,7 +229,7 @@ func testLoadKubeconfigHandler(t *testing.T) {
 			name: "SuccessfulLoadDefaultPath",
 			args: map[string]interface{}{"name": "test-context"},
 			setupMock: func(mockCM *testmocks.MockClusterManager) {
-				mockCM.On("LoadKubeConfig", "test-context", "").Return(nil)
+				mockCM.On("LoadKubeConfig", mock.Anything, "test-context", "").Return(nil)
 			},
 			expectedOutput: "Successfully loaded kubeconfig from 'the default location' as context 'test-context'",
 		},
@@ -237,7 +237,7 @@ func testLoadKubeconfigHandler(t *testing.T) {
 			name: "SuccessfulLoadCustomPath",
 			args: map[string]interface{}{"name": "test-context", "path": "/custom/path/config"},
 			setupMock: func(mockCM *testmocks.MockClusterManager) {
-				mockCM.On("LoadKubeConfig", "test-context", "/custom/path/config").Return(nil)
+				mockCM.On("LoadKubeConfig", mock.Anything, "test-context", "/custom/path/config").Return(nil)
 			},
 			expectedOutput: "Successfully loaded kubeconfig from '/custom/path/config' as context 'test-context'",
 		},
@@ -245,7 +245,7 @@ func testLoadKubeconfigHandler(t *testing.T) {
 			name: "LoadError",
 			args: map[string]interface{}{"name": "test-context"},
 			setupMock: func(mockCM *testmocks.MockClusterManager) {
-				mockCM.On("LoadKubeConfig", "test-context", "").Return(errors.New("file not found"))
+				mockCM.On("LoadKubeConfig", mock.Anything, "test-context", "").Return(errors.New("file not found"))
 			},
 			expectedOutput: "Failed to load kubeconfig: file not found",
 		},

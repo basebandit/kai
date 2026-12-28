@@ -164,7 +164,7 @@ func loadKubeconfigHandler(cm kai.ClusterManager) toolHandler {
 			path = pathArg
 		}
 
-		if err := cm.LoadKubeConfig(name, path); err != nil {
+		if err := cm.LoadKubeConfig(ctx, name, path); err != nil {
 			slog.Warn("failed to load kubeconfig", slog.String("context", name), slog.String("path", path), slog.String("error", err.Error()))
 			return mcp.NewToolResultError(fmt.Sprintf("Failed to load kubeconfig: %s", err.Error())), nil
 		}

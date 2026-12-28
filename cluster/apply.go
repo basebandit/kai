@@ -137,6 +137,7 @@ func decodeManifests(manifest string) ([]*unstructured.Unstructured, error) {
 // Namespaced objects without a namespace get nsOverride, or else the current
 // namespace. label names the object for messages.
 func resourceFor(
+	ctx context.Context,
 	dyn dynamic.Interface,
 	mapper meta.RESTMapper,
 	obj *unstructured.Unstructured,
@@ -144,7 +145,12 @@ func resourceFor(
 	cm kai.ClusterManager,
 ) (ri dynamic.ResourceInterface, label string, err error) {
 	gvk := obj.GroupVersionKind()
-	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+	mapping, err := meta.ToRESTMapperWithContext(mapper).RESTMappingWithContext(ctx, gvk.GroupKind(), gvk.Version)
+	if ctx.Err() != nil {
+		// Every caller shares the mapper, and a cancelled discovery can leave it
+		// with only some of the kinds.
+		meta.MaybeResetRESTMapper(mapper)
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("unable to resolve %s/%s: %w", gvk.GroupVersion().String(), gvk.Kind, err)
 	}
@@ -166,7 +172,7 @@ func resourceFor(
 
 // applyObject applies one object with server-side apply.
 func (a *Apply) applyObject(ctx context.Context, dyn dynamic.Interface, mapper meta.RESTMapper, obj *unstructured.Unstructured, cm kai.ClusterManager) (string, error) {
-	ri, label, err := resourceFor(dyn, mapper, obj, a.Namespace, cm)
+	ri, label, err := resourceFor(ctx, dyn, mapper, obj, a.Namespace, cm)
 	if err != nil {
 		return "", err
 	}

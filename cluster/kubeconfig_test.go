@@ -40,7 +40,7 @@ func TestKubeconfigEnvMergesFiles(t *testing.T) {
 		a+string(filepath.ListSeparator)+missing+string(filepath.ListSeparator)+b)
 
 	cm := New()
-	require.NoError(t, cm.LoadKubeConfig("local", ""))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", ""))
 	assert.Equal(t, "local-a", cm.GetCurrentContext())
 
 	info, err := cm.GetContextInfo("local-b")
@@ -65,20 +65,20 @@ func TestKubeconfigDefaultsToHome(t *testing.T) {
 	t.Cleanup(func() { clientcmd.RecommendedHomeFile = home })
 
 	cm := New()
-	require.NoError(t, cm.LoadKubeConfig("local", ""))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", ""))
 	assert.Equal(t, "local-home", cm.GetCurrentContext())
 }
 
 func TestKubeconfigDefaultMissing(t *testing.T) {
 	t.Setenv(clientcmd.RecommendedConfigPathEnvVar, filepath.Join(t.TempDir(), "missing"))
-	assert.ErrorContains(t, New().LoadKubeConfig("local", ""), "no kubeconfig found")
+	assert.ErrorContains(t, New().LoadKubeConfig(t.Context(), "local", ""), "no kubeconfig found")
 }
 
 func TestPing(t *testing.T) {
 	srv, _ := newCountingAPIServer(t)
 	cm := New()
 	require.Error(t, cm.Ping(t.Context()), "no context loaded")
-	require.NoError(t, cm.LoadKubeConfig("local", writeContextFile(t, "a", srv.URL, "a")))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", writeContextFile(t, "a", srv.URL, "a")))
 	require.NoError(t, cm.Ping(t.Context()))
 	srv.Close()
 	assert.Error(t, cm.Ping(t.Context()))

@@ -33,12 +33,12 @@ func freeAddr(t *testing.T) string {
 
 // startServer runs serve in the background, waits until it answers /healthz,
 // and returns its base URL and a channel carrying serve's result.
-func startServer(t *testing.T, serve func(addr string) error) (string, <-chan error) {
+func startServer(t *testing.T, serve func(ctx context.Context, addr string) error) (string, <-chan error) {
 	t.Helper()
 	addr := freeAddr(t)
 	done := make(chan error, 1)
 	go func() {
-		err := serve(addr)
+		err := serve(t.Context(), addr)
 		if err != nil {
 			slog.Error("server stopped", slog.String("error", err.Error()))
 		}
@@ -82,7 +82,7 @@ func TestPartialTLSConfigRefusesToStart(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := NewServer(opt)
-			assert.ErrorContains(t, s.ServeStreamableHTTP(freeAddr(t)), "both a certificate and a key")
+			assert.ErrorContains(t, s.ServeStreamableHTTP(t.Context(), freeAddr(t)), "both a certificate and a key")
 			assert.False(t, s.ready.Load())
 		})
 	}
@@ -94,7 +94,7 @@ func TestListenFailureIsNotReady(t *testing.T) {
 	defer func() { _ = l.Close() }()
 
 	s := NewServer()
-	require.Error(t, s.ServeStreamableHTTP(l.Addr().String()))
+	require.Error(t, s.ServeStreamableHTTP(t.Context(), l.Addr().String()))
 	assert.False(t, s.ready.Load())
 }
 

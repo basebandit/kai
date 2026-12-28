@@ -1,6 +1,8 @@
 package testmocks
 
 import (
+	"context"
+
 	"github.com/basebandit/kai"
 	"github.com/stretchr/testify/mock"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -24,8 +26,8 @@ func NewMockClusterManager() *MockClusterManager {
 	return m
 }
 
-func (m *MockClusterManager) LoadKubeConfig(name, path string) error {
-	args := m.Called(name, path)
+func (m *MockClusterManager) LoadKubeConfig(ctx context.Context, name, path string) error {
+	args := m.Called(ctx, name, path)
 	return args.Error(0)
 }
 

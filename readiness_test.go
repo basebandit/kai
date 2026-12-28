@@ -33,10 +33,10 @@ func TestReadyzReflectsCheckAndCachesIt(t *testing.T) {
 func TestShutdownEndsOpenEventStreams(t *testing.T) {
 	for name, tc := range map[string]struct {
 		path  string
-		serve func(*Server) func(string) error
+		serve func(*Server) func(context.Context, string) error
 	}{
-		"streamable": {"/mcp", func(s *Server) func(string) error { return s.ServeStreamableHTTP }},
-		"sse":        {"/sse", func(s *Server) func(string) error { return s.ServeSSE }},
+		"streamable": {"/mcp", func(s *Server) func(context.Context, string) error { return s.ServeStreamableHTTP }},
+		"sse":        {"/sse", func(s *Server) func(context.Context, string) error { return s.ServeSSE }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := NewServer()

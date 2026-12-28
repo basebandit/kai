@@ -22,7 +22,7 @@ func TestClientTuning(t *testing.T) {
 	config := &rest.Config{Host: srv.URL}
 	clients, err := New(WithUserAgent("kai/1.2.3"), WithRateLimit(50, 100)).clientsForConfig(config)
 	require.NoError(t, err)
-	require.NoError(t, testConnection(clients.typed))
+	require.NoError(t, testConnection(t.Context(), clients.typed))
 
 	assert.Equal(t, "kai/1.2.3", agent)
 	assert.InDelta(t, 50, config.QPS, 0)

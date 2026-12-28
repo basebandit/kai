@@ -54,7 +54,7 @@ func TestServesHTTPSOnly(t *testing.T) {
 	s := NewServer(WithTLS(certFile, keyFile))
 	addr := freeAddr(t)
 	done := make(chan error, 1)
-	go func() { done <- s.ServeStreamableHTTP(addr) }()
+	go func() { done <- s.ServeStreamableHTTP(t.Context(), addr) }()
 
 	get := func(scheme string, maxVersion uint16) (int, error) {
 		client := &http.Client{Transport: &http.Transport{
@@ -85,6 +85,6 @@ func TestServesHTTPSOnly(t *testing.T) {
 
 func TestUnreadableCertificateRefusesToStart(t *testing.T) {
 	s := NewServer(WithTLS("missing.crt", "missing.key"))
-	assert.ErrorContains(t, s.ServeStreamableHTTP(freeAddr(t)), "failed to load TLS certificates")
+	assert.ErrorContains(t, s.ServeStreamableHTTP(t.Context(), freeAddr(t)), "failed to load TLS certificates")
 	assert.False(t, s.ready.Load())
 }

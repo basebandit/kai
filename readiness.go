@@ -21,7 +21,7 @@ type readinessCache struct {
 	err     error
 }
 
-func (c *readinessCache) check(check func(context.Context) error) error {
+func (c *readinessCache) check(ctx context.Context, check func(context.Context) error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -29,8 +29,8 @@ func (c *readinessCache) check(check func(context.Context) error) error {
 		return c.err
 	}
 
-	// Not tied to a request: a prober that gives up must not cache a failure.
-	ctx, cancel := context.WithTimeout(context.Background(), readinessTimeout)
+	// Outlives the request: a prober that gives up must not cache a failure.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), readinessTimeout)
 	defer cancel()
 	c.err = check(ctx)
 	c.checked = time.Now()
@@ -42,10 +42,10 @@ func (c *readinessCache) check(check func(context.Context) error) error {
 
 // readyzHandler handles readiness probes. The cause of a failure is only
 // logged, since the endpoint is unauthenticated.
-func (s *Server) readyzHandler(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) readyzHandler(w http.ResponseWriter, r *http.Request) {
 	ready := s.ready.Load()
 	if ready && s.cfg.readinessCheck != nil {
-		ready = s.readiness.check(s.cfg.readinessCheck) == nil
+		ready = s.readiness.check(r.Context(), s.cfg.readinessCheck) == nil
 	}
 
 	code, body := http.StatusOK, `{"status":"ready"}`

@@ -57,7 +57,7 @@ func testLoadInClusterConfig(t *testing.T) {
 	t.Run("NotInCluster", func(t *testing.T) {
 		// When not running in a cluster, LoadInClusterConfig should fail
 		cm := New()
-		err := cm.LoadInClusterConfig("test-context")
+		err := cm.LoadInClusterConfig(t.Context(), "test-context")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to load in-cluster config")
 	})
@@ -65,7 +65,7 @@ func testLoadInClusterConfig(t *testing.T) {
 	t.Run("DefaultContextName", func(t *testing.T) {
 		// When empty name is provided, should use "in-cluster" as default
 		cm := New()
-		err := cm.LoadInClusterConfig("")
+		err := cm.LoadInClusterConfig(t.Context(), "")
 		// Will fail because we're not in a cluster, but the error shouldn't be about empty name
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to load in-cluster config")
@@ -81,7 +81,7 @@ func testLoadInClusterConfig(t *testing.T) {
 		cm.clients["existing-context"] = fakeClient
 		cm.contexts["existing-context"] = contextInfo
 
-		err := cm.LoadInClusterConfig("existing-context")
+		err := cm.LoadInClusterConfig(t.Context(), "existing-context")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "context existing-context already exists")
 	})
@@ -275,14 +275,14 @@ users:
 
 	t.Run("EmptyClusterName", func(t *testing.T) {
 		cm := New()
-		err := cm.LoadKubeConfig("", kubeconfigPath)
+		err := cm.LoadKubeConfig(t.Context(), "", kubeconfigPath)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "cluster name cannot be empty")
 	})
 
 	t.Run("NonExistentFile", func(t *testing.T) {
 		cm := New()
-		err := cm.LoadKubeConfig("test", "/path/does/not/exist")
+		err := cm.LoadKubeConfig(t.Context(), "test", "/path/does/not/exist")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "error accessing file")
 	})
@@ -562,7 +562,7 @@ users:
 	cm.clients[existingContext] = fakeClient
 	cm.contexts[existingContext] = contextInfo
 
-	err = cm.LoadKubeConfig(existingContext, kubeconfigPath)
+	err = cm.LoadKubeConfig(t.Context(), existingContext, kubeconfigPath)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "context existing-context already exists")
 }

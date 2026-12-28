@@ -17,6 +17,7 @@ import (
 
 	"github.com/basebandit/kai"
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
@@ -93,7 +94,7 @@ func (cm *Manager) RequestTimeout() time.Duration {
 
 // LoadInClusterConfig loads the in-cluster Kubernetes configuration
 // This is used when kai is running inside a Kubernetes pod
-func (cm *Manager) LoadInClusterConfig(name string) error {
+func (cm *Manager) LoadInClusterConfig(ctx context.Context, name string) error {
 	if name == "" {
 		name = "in-cluster"
 	}
@@ -112,7 +113,7 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 		return err
 	}
 
-	if err := testConnection(clients.typed); err != nil {
+	if err := testConnection(ctx, clients.typed); err != nil {
 		return err
 	}
 
@@ -172,7 +173,7 @@ func WithRateLimit(qps float32, burst int) Option {
 // LoadKubeConfig loads the kubeconfig at path into the manager. An empty path
 // follows kubectl: the files listed in KUBECONFIG are merged, and without that
 // variable ~/.kube/config is used.
-func (cm *Manager) LoadKubeConfig(name, path string) error {
+func (cm *Manager) LoadKubeConfig(ctx context.Context, name, path string) error {
 	if err := validateInputs(name, path); err != nil {
 		return err
 	}
@@ -213,7 +214,7 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 	if !ok {
 		return fmt.Errorf("kubeconfig %s has no usable current-context", rulesPath(rules))
 	}
-	if err := testConnection(current.typed); err != nil {
+	if err := testConnection(ctx, current.typed); err != nil {
 		return err
 	}
 
@@ -630,8 +631,9 @@ func (cm *Manager) clientsForConfig(config *rest.Config) (*contextClients, error
 // testConnection checks that the API server is reachable. It asks for the server
 // version rather than listing a resource, so a narrowly scoped ServiceAccount
 // can still start.
-func testConnection(client kubernetes.Interface) error {
-	if _, err := client.Discovery().ServerVersion(); err != nil {
+func testConnection(ctx context.Context, client kubernetes.Interface) error {
+	version := discovery.ToServerVersionInterfaceWithContext(client.Discovery())
+	if _, err := version.ServerVersionWithContext(ctx); err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
 	}
 	return nil

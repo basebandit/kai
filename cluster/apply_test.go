@@ -232,7 +232,7 @@ func TestCurrentRESTMapper(t *testing.T) {
 	require.ErrorContains(t, err, "switch_context")
 
 	srv, _ := newCountingAPIServer(t)
-	require.NoError(t, cm.LoadKubeConfig("local", writeKubeconfig(t, "good", srv.URL)))
+	require.NoError(t, cm.LoadKubeConfig(t.Context(), "local", writeKubeconfig(t, "good", srv.URL)))
 	mapper, err := cm.GetCurrentRESTMapper()
 	require.NoError(t, err)
 	assert.NotNil(t, mapper)
