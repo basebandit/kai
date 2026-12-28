@@ -21,3 +21,9 @@ body:
         - No, it only reads
         - Yes, it writes
         - Not sure
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this myself

@@ -43,3 +43,9 @@ body:
       label: Logs
       description: Run with `-log-level=debug`. Kai logs to stderr.
       render: shell
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contributing
+      options:
+        - label: I would like to work on this myself
