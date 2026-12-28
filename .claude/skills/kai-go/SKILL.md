@@ -21,7 +21,7 @@ failure, and the checks in `AGENTS.md` pass.
 - A failure returns `mcp.NewToolResultError(msg), nil`. `isError` is how the model knows to change course, and it drives the `status` metric label. A non-nil Go error is for a broken server, not a failed call.
 - "Nothing found" is a normal text result.
 - Error text is read by a model: name the object and the namespace, and the next step when there is one ("set force to take over these fields").
-- Tool and parameter descriptions are the model's only documentation. State defaults and side effects.
+- Tool and parameter descriptions are the model's only documentation, and every session pays for them in tokens. State defaults, side effects, and whether a value replaces or merges; leave out what the name already says.
 
 ## Server flags
 
