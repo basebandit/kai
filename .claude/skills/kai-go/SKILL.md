@@ -38,5 +38,6 @@ line, or the image build fails while `go build` passes.
 - Kubernetes calls: `fake.NewClientset(objects...)`, returned by `testmocks.NewMockClusterManager()`. Inject API errors with `PrependReactor` and the constructors in `apierrors`; a plain `errors.New("not found")` does not behave like the API server's error.
 - Server-side apply: `testmocks.NewDynamicClient`. client-go's own fake returns NotFound for absent objects.
 - Fakes do not implement field ownership or paging, and drop patch options. Check the request with `httptest`, or the behaviour in `cluster/integration_test.go`.
+- Fakes run no controllers, so status and child objects never lag. Simulate the delay with `PrependReactor`, as in `rollback_observed_test.go`.
 - HTTP endpoints: `startServer` and `call` in the root package.
 - Concurrency: run many goroutines against one `Manager` under `-race`, as in `manager_concurrency_test.go`.

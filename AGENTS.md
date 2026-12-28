@@ -49,5 +49,6 @@ Bump all `k8s.io/*` modules together. When the Go version changes, update the im
 - One topic per PR, with its tests. Mention unrelated problems instead of fixing them.
 - Fill in the PR template, tick only what you ran, and set the milestone of the release it belongs to.
 - Merge stacked PRs in order with merge commits; squashing breaks the branches above.
-- Pushing a `v*` tag publishes a release, so tag only when asked, on a green `main`. Use an annotated tag: its body becomes the highlights in the release notes.
+- Pushing a `v*` tag publishes a release, so tag only when asked, on a green `main` that passed the release test below. Use an annotated tag: its body becomes the highlights in the release notes.
 - Before a major version, push `vX.0.0-rc.1` and test that prerelease first.
+- Release test: build with `goreleaser release --snapshot --clean --skip=sign,sbom,publish`, then on a disposable cluster exercise the changed tools with the binary and run the built image under `deploy/base`. Passed when the pod is ready and answers an MCP call with the token.
