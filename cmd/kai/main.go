@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -38,6 +39,8 @@ func main() {
 		tlsKey         string
 		requestTimeout time.Duration
 		metricsEnabled bool
+		authToken      string
+		allowedOrigins string
 		showVersion    bool
 	)
 
@@ -54,8 +57,14 @@ func main() {
 	flag.StringVar(&tlsKey, "tls-key", "", "Path to TLS private key file (enables HTTPS for SSE)")
 	flag.DurationVar(&requestTimeout, "request-timeout", 30*time.Second, "Timeout for Kubernetes API requests")
 	flag.BoolVar(&metricsEnabled, "metrics", true, "Enable Prometheus metrics endpoint at /metrics")
+	flag.StringVar(&authToken, "auth-token", "", "Bearer token required on the HTTP MCP endpoints. Prefer the KAI_AUTH_TOKEN environment variable: flags are visible in the process list")
+	flag.StringVar(&allowedOrigins, "allowed-origins", "", "Comma-separated browser origins allowed to call the HTTP MCP endpoints")
 	flag.BoolVar(&showVersion, "version", false, "Show version information")
 	flag.Parse()
+
+	if authToken == "" {
+		authToken = os.Getenv("KAI_AUTH_TOKEN")
+	}
 
 	// Initialize structured logger
 	logger := initLogger(logFormat, logLevel)
@@ -102,6 +111,8 @@ func main() {
 		kai.WithVersion(version),
 		kai.WithRequestTimeout(requestTimeout),
 		kai.WithMetrics(metricsEnabled),
+		kai.WithAuthToken(authToken),
+		kai.WithAllowedOrigins(splitList(allowedOrigins)...),
 	}
 
 	if tlsCert != "" || tlsKey != "" {
@@ -167,6 +178,17 @@ func main() {
 	}
 
 	logger.Info("server stopped")
+}
+
+// splitList parses a comma-separated flag value, dropping blanks.
+func splitList(value string) []string {
+	var items []string
+	for item := range strings.SplitSeq(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 func initLogger(format, level string) *slog.Logger {

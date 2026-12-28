@@ -38,6 +38,8 @@ type serverConfig struct {
 	tlsCertFile    string
 	tlsKeyFile     string
 	metricsEnabled bool
+	authToken      string
+	allowedOrigins []string
 }
 
 // Metrics for the MCP server
@@ -178,16 +180,18 @@ func (s *Server) Serve() error {
 // (MCP spec 2025-03-26). The MCP endpoint is exposed at /mcp; health, ready,
 // and metrics endpoints are served from the same listener.
 func (s *Server) ServeStreamableHTTP(addr string) error {
-	streamSrv := server.NewStreamableHTTPServer(s.mcpServer)
+	streamSrv := server.NewStreamableHTTPServer(s.mcpServer,
+		server.WithStreamableHTTPCORS(server.WithCORSAllowedOrigins(s.cfg.allowedOrigins...)),
+	)
 
 	mux := http.NewServeMux()
 	s.registerOpsEndpoints(mux)
 
-	mux.Handle("/mcp", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/mcp", s.protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		activeConnections.Inc()
 		defer activeConnections.Dec()
 		streamSrv.ServeHTTP(w, r)
-	}))
+	})))
 
 	base := s.baseURL(addr)
 	slog.Info("streamable-http server endpoints",
@@ -204,17 +208,19 @@ func (s *Server) ServeStreamableHTTP(addr string) error {
 // 2024-11-05). Kept for compatibility with older clients; new deployments
 // should use ServeStreamableHTTP.
 func (s *Server) ServeSSE(addr string) error {
-	sseServer := server.NewSSEServer(s.mcpServer)
+	sseServer := server.NewSSEServer(s.mcpServer,
+		server.WithSSECORS(server.WithCORSAllowedOrigins(s.cfg.allowedOrigins...)),
+	)
 
 	mux := http.NewServeMux()
 	s.registerOpsEndpoints(mux)
 
-	mux.Handle("/sse", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("/sse", s.protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		activeConnections.Inc()
 		defer activeConnections.Dec()
 		sseServer.ServeHTTP(w, r)
-	}))
-	mux.Handle("/message", sseServer)
+	})))
+	mux.Handle("/message", s.protect(sseServer))
 
 	base := s.baseURL(addr)
 	slog.Info("sse-legacy server endpoints",
@@ -267,6 +273,8 @@ func (s *Server) runHTTP(addr string, handler http.Handler) error {
 		}
 		httpServer.TLSConfig = tlsConfig
 	}
+
+	s.warnIfExposed(addr)
 
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {

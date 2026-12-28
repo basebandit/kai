@@ -80,6 +80,8 @@ Options:
   -sse-addr string          HTTP listen address for streamable-http/sse-legacy (default ":8080")
   -tls-cert string          Path to TLS certificate (enables HTTPS)
   -tls-key string           Path to TLS private key (enables HTTPS)
+  -auth-token string        Bearer token required on HTTP MCP endpoints (or KAI_AUTH_TOKEN)
+  -allowed-origins string   Comma-separated browser origins allowed on HTTP MCP endpoints
   -request-timeout duration Timeout for Kubernetes API requests (default 30s)
   -metrics                  Expose Prometheus metrics at /metrics (default true)
   -log-format string        json (default) or text
@@ -177,6 +179,20 @@ kai -transport=streamable-http -sse-addr=:8080
 The MCP endpoint is `http://localhost:8080/mcp`. Health probes are at `/healthz`
 and `/readyz`, and Prometheus metrics at `/metrics`. The legacy SSE transport
 (`-transport=sse-legacy`, endpoint `/sse`) still works but is deprecated.
+
+#### Securing HTTP mode
+
+Anyone who can reach the MCP endpoint acts with Kai's cluster permissions. Set a
+token, and keep the listener on loopback unless other hosts need it:
+
+```sh
+export KAI_AUTH_TOKEN="$(openssl rand -hex 32)"
+kai -transport=streamable-http -sse-addr=127.0.0.1:8080
+```
+
+Clients then send `Authorization: Bearer <token>`. Use TLS (`-tls-cert`,
+`-tls-key`) or a TLS-terminating proxy off loopback. For browser clients, list
+their origins with `-allowed-origins`; any other `Origin` is rejected.
 
 ### Custom Kubeconfig
 
