@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/basebandit/kai"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/util/retry"
 )
 
@@ -174,108 +174,49 @@ func (n *Namespace) List(ctx context.Context, cm kai.ClusterManager, labelSelect
 	return formatNamespaceList(namespaces, labelSelector) + moreResults(namespaces), nil
 }
 
+// Delete deletes the namespace n.Name, or else every namespace with n.Labels.
 func (n *Namespace) Delete(ctx context.Context, cm kai.ClusterManager) (string, error) {
-	var result string
-
-	slog.Debug("namespace delete requested",
-		slog.String("name", n.Name),
-	)
-
 	client, err := cm.GetCurrentClient()
 	if err != nil {
-		slog.Warn("failed to get client for namespace delete",
-			slog.String("name", n.Name),
-			slog.String("error", err.Error()),
-		)
-		return result, fmt.Errorf("error getting client: %w", err)
+		return "", fmt.Errorf("error getting client: %w", err)
 	}
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
+	namespaces := client.CoreV1().Namespaces()
+	remove := func(name string) error {
+		err := namespaces.Delete(timeoutCtx, name, metav1.DeleteOptions{})
+		if err == nil {
+			slog.Info("namespace deleted", slog.String("name", name))
+		}
+		return err
+	}
+
 	if n.Name != "" {
-		deleteOptions := metav1.DeleteOptions{}
-		err = client.CoreV1().Namespaces().Delete(timeoutCtx, n.Name, deleteOptions)
-		if err != nil {
-			slog.Warn("failed to delete namespace",
-				slog.String("name", n.Name),
-				slog.String("error", err.Error()),
-			)
-			return result, fmt.Errorf("failed to delete namespace %q: %w", n.Name, err)
+		if err := remove(n.Name); err != nil {
+			return "", fmt.Errorf("failed to delete namespace %q: %w", n.Name, err)
 		}
-
-		slog.Info("namespace deleted",
-			slog.String("name", n.Name),
-		)
-
-		result = fmt.Sprintf("Namespace %q deleted successfully", n.Name)
-		return result, nil
+		return fmt.Sprintf("Namespace %q deleted successfully", n.Name), nil
+	}
+	if len(n.Labels) == 0 {
+		return "", errors.New("either namespace name or label selector must be provided")
 	}
 
-	if len(n.Labels) > 0 {
-		labelSelector := ""
-		for k, v := range n.Labels {
-			if labelSelector != "" {
-				labelSelector += ","
-			}
-			switch val := v.(type) {
-			case string:
-				labelSelector += fmt.Sprintf("%s=%s", k, val)
-			default:
-				labelSelector += fmt.Sprintf("%s=%v", k, val)
-			}
-		}
-
-		listOptions := metav1.ListOptions{
-			LabelSelector: labelSelector,
-		}
-
-		namespaceList, err := client.CoreV1().Namespaces().List(timeoutCtx, listOptions)
-		if err != nil {
-			slog.Warn("failed to list namespaces for delete",
-				slog.String("label_selector", labelSelector),
-				slog.String("error", err.Error()),
-			)
-			return result, fmt.Errorf("failed to list namespaces with label selector %q: %w", labelSelector, err)
-		}
-
-		if len(namespaceList.Items) == 0 {
-			return result, fmt.Errorf("no namespaces found with label selector %q", labelSelector)
-		}
-
-		deleteOptions := metav1.DeleteOptions{}
-		deletedCount := 0
-		deletedNames := []string{}
-
-		for _, namespace := range namespaceList.Items {
-			err = client.CoreV1().Namespaces().Delete(timeoutCtx, namespace.Name, deleteOptions)
-			if err != nil {
-				slog.Warn("failed to delete namespace",
-					slog.String("name", namespace.Name),
-					slog.String("error", err.Error()),
-				)
-				result += fmt.Sprintf("Failed to delete namespace %q: %v\n", namespace.Name, err)
-			} else {
-				deletedCount++
-				deletedNames = append(deletedNames, namespace.Name)
-			}
-		}
-
-		slog.Info("namespaces deleted",
-			slog.Int("count", deletedCount),
-			slog.String("label_selector", labelSelector),
-		)
-
-		if deletedCount == 0 {
-			return result, fmt.Errorf("failed to delete any namespaces with label selector %q", labelSelector)
-		}
-
-		result = fmt.Sprintf("Deleted %d namespaces with label selector %q:\n- %s",
-			deletedCount, labelSelector, strings.Join(deletedNames, "\n- "))
-		return result, nil
+	selector := labels.Set(convertToStringMap(n.Labels)).String()
+	list, err := namespaces.List(timeoutCtx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return "", fmt.Errorf("failed to list namespaces with label selector %q: %w", selector, err)
+	}
+	if len(list.Items) == 0 {
+		return "", fmt.Errorf("no namespaces found with label selector %q", selector)
 	}
 
-	return result, errors.New("either namespace name or label selector must be provided")
+	names := make([]string, 0, len(list.Items))
+	for _, namespace := range list.Items {
+		names = append(names, namespace.Name)
+	}
+	return deleteEach(names, fmt.Sprintf("namespaces with label selector %q", selector), remove)
 }
 
 // Update updates an existing namespace

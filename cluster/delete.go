@@ -65,3 +65,29 @@ func (d *Delete) deleteObject(ctx context.Context, dyn dynamic.Interface, mapper
 	}
 	return label + " deleted", nil
 }
+
+// deleteEach deletes every name, even when some fail. where completes the
+// message, as in "namespaces with label selector ...".
+func deleteEach(names []string, where string, remove func(name string) error) (string, error) {
+	var deleted []string
+	var errs []error
+	for _, name := range names {
+		if err := remove(name); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+			continue
+		}
+		deleted = append(deleted, name)
+	}
+
+	switch {
+	case len(deleted) == 0:
+		return "", fmt.Errorf("failed to delete any %s: %w", where, errors.Join(errs...))
+	case len(errs) > 0:
+		return "", &partialError{
+			summary: fmt.Sprintf("Deleted %d of %d %s:\n- %s\nFailed:\n%s",
+				len(deleted), len(names), where, strings.Join(deleted, "\n- "), errors.Join(errs...)),
+			errs: errs,
+		}
+	}
+	return fmt.Sprintf("Deleted %d %s:\n- %s", len(deleted), where, strings.Join(deleted, "\n- ")), nil
+}
