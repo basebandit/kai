@@ -137,14 +137,9 @@ func getCurrentContextHandler(cm kai.ClusterManager) toolHandler {
 func switchContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "switch_context"))
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		if err := cm.SetCurrentContext(name); err != nil {
@@ -159,14 +154,9 @@ func switchContextHandler(cm kai.ClusterManager) toolHandler {
 func loadKubeconfigHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "load_kubeconfig"))
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		path := ""
@@ -191,14 +181,9 @@ func loadKubeconfigHandler(cm kai.ClusterManager) toolHandler {
 func deleteContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_context"))
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		if err := cm.DeleteContext(name); err != nil {
@@ -215,22 +200,22 @@ func renameContextHandler(cm kai.ClusterManager) toolHandler {
 		slog.Debug("tool invoked", slog.String("tool", "rename_context"))
 		oldNameArg, ok := request.GetArguments()["old_name"]
 		if !ok || oldNameArg == nil {
-			return mcp.NewToolResultError("Required parameter 'old_name' is missing"), nil
+			return mcp.NewToolResultError("required parameter 'old_name' is missing"), nil
 		}
 
 		oldName, ok := oldNameArg.(string)
 		if !ok || oldName == "" {
-			return mcp.NewToolResultError("Parameter 'old_name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("parameter 'old_name' must be a non-empty string"), nil
 		}
 
 		newNameArg, ok := request.GetArguments()["new_name"]
 		if !ok || newNameArg == nil {
-			return mcp.NewToolResultError("Required parameter 'new_name' is missing"), nil
+			return mcp.NewToolResultError("required parameter 'new_name' is missing"), nil
 		}
 
 		newName, ok := newNameArg.(string)
 		if !ok || newName == "" {
-			return mcp.NewToolResultError("Parameter 'new_name' must be a non-empty string"), nil
+			return mcp.NewToolResultError("parameter 'new_name' must be a non-empty string"), nil
 		}
 
 		if err := cm.RenameContext(oldName, newName); err != nil {
@@ -245,14 +230,9 @@ func renameContextHandler(cm kai.ClusterManager) toolHandler {
 func describeContextHandler(cm kai.ClusterManager) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "describe_context"))
-		nameArg, ok := request.GetArguments()["name"]
-		if !ok || nameArg == nil {
-			return mcp.NewToolResultError("Required parameter 'name' is missing"), nil
-		}
-
-		name, ok := nameArg.(string)
-		if !ok || name == "" {
-			return mcp.NewToolResultError("Parameter 'name' must be a non-empty string"), nil
+		name, err := nameFromRequest(request)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		contextInfo, err := cm.GetContextInfo(name)

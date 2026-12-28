@@ -130,12 +130,12 @@ func customResourceFromRequest(request mcp.CallToolRequest) (cluster.CustomResou
 	}
 	version, ok := request.GetArguments()["version"].(string)
 	if !ok || version == "" {
-		return cr, mcp.NewToolResultError("Required parameter 'version' is missing")
+		return cr, mcp.NewToolResultError("required parameter 'version' is missing")
 	}
 	cr.Version = version
 	resource, ok := request.GetArguments()["resource"].(string)
 	if !ok || resource == "" {
-		return cr, mcp.NewToolResultError("Required parameter 'resource' is missing")
+		return cr, mcp.NewToolResultError("required parameter 'resource' is missing")
 	}
 	cr.Resource = resource
 	if ns, ok := request.GetArguments()["namespace"].(string); ok {

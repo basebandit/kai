@@ -171,7 +171,7 @@ func TestCreateIngressHandler(t *testing.T) {
 			},
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockIngressFactory, mockIngress *testmocks.MockIngress) {
 			},
-			expectedOutput: "Required parameter 'rules' or 'default_backend' is missing",
+			expectedOutput: "required parameter 'rules' or 'default_backend' is missing",
 		},
 		{
 			name: "Empty rules",
@@ -181,7 +181,7 @@ func TestCreateIngressHandler(t *testing.T) {
 			},
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockIngressFactory, mockIngress *testmocks.MockIngress) {
 			},
-			expectedOutput: "Parameter 'rules' must be a non-empty array",
+			expectedOutput: "parameter 'rules' must be a non-empty array",
 		},
 		{
 			name: "Invalid rule format",

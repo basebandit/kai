@@ -178,12 +178,12 @@ func createPodHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 
 		imageArg, ok := request.GetArguments()["image"]
 		if !ok || imageArg == nil {
-			return mcp.NewToolResultError("Required parameter 'image' is missing"), nil
+			return mcp.NewToolResultError(errMissingImage), nil
 		}
 
 		image, ok := imageArg.(string)
 		if !ok || image == "" {
-			return mcp.NewToolResultError("Parameter 'image' must be a non-empty string"), nil
+			return mcp.NewToolResultError(errEmptyImage), nil
 		}
 
 		namespace := namespaceFromRequest(request, cm)

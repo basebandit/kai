@@ -197,7 +197,7 @@ func TestGetServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Required parameter 'name' is missing",
+			expectedOutput:        "required parameter 'name' is missing",
 			expectServiceCreation: false,
 		},
 		{
@@ -209,7 +209,7 @@ func TestGetServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Parameter 'name' must be a non-empty string",
+			expectedOutput:        "parameter 'name' must be a non-empty string",
 			expectServiceCreation: false,
 		},
 		{
@@ -415,7 +415,7 @@ func TestCreateServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Required parameter 'name' is missing",
+			expectedOutput:        "required parameter 'name' is missing",
 			expectServiceCreation: false,
 		},
 		{
@@ -427,7 +427,7 @@ func TestCreateServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Required parameter 'ports' is missing",
+			expectedOutput:        "required parameter 'ports' is missing",
 			expectServiceCreation: false,
 		},
 		{
@@ -440,7 +440,7 @@ func TestCreateServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				// No setup needed
 			},
-			expectedOutput:        "Parameter 'ports' must be a non-empty array",
+			expectedOutput:        "parameter 'ports' must be a non-empty array",
 			expectServiceCreation: false,
 		},
 		{
@@ -668,7 +668,7 @@ func TestDeleteServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput:        "Either 'name' or 'labels' parameter must be provided",
+			expectedOutput:        "either 'name' or 'labels' parameter must be provided",
 			expectServiceCreation: false,
 		},
 		{
@@ -680,7 +680,7 @@ func TestDeleteServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput:        "Parameter 'labels' must be an object",
+			expectedOutput:        "parameter 'labels' must be an object",
 			expectServiceCreation: false,
 		},
 		{
@@ -692,7 +692,7 @@ func TestDeleteServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput:        "Parameter 'labels' must be a non-empty object",
+			expectedOutput:        "parameter 'labels' must be a non-empty object",
 			expectServiceCreation: false,
 		},
 		{
@@ -704,7 +704,7 @@ func TestDeleteServiceHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockServiceFactory, mockService *testmocks.MockService) {
 				mockCM.On("GetCurrentNamespace").Return(defaultNamespace)
 			},
-			expectedOutput:        "Parameter 'name' must be a non-empty string",
+			expectedOutput:        "parameter 'name' must be a non-empty string",
 			expectServiceCreation: false,
 		},
 		{

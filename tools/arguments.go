@@ -10,18 +10,18 @@ import (
 )
 
 const (
-	errMissingName          = "Required parameter 'name' is missing"
-	errMissingImage         = "Required parameter 'image' is missing"
-	errMissingPod           = "Required parameter 'pod' is missing"
-	errMissingPorts         = "Required parameter 'ports' is missing"
-	errMissingLabels        = "Parameter 'labels' must be an object"
-	errEmptyName            = "Parameter 'name' must be a non-empty string"
-	errEmptyImage           = "Parameter 'image' must be a non-empty string"
-	errEmptyPod             = "Parameter 'pod' must be a non-empty string"
-	errEmptyPorts           = "Parameter 'ports' must be a non-empty array"
-	errEmptyLabels          = "Parameter 'labels' must be a non-empty object"
-	errNoUpdateParams       = "At least one field to update must be specified"
-	errNoNameOrLabelsParams = "Either 'name' or 'labels' parameter must be provided"
+	errMissingName          = "required parameter 'name' is missing"
+	errMissingImage         = "required parameter 'image' is missing"
+	errMissingPod           = "required parameter 'pod' is missing"
+	errMissingPorts         = "required parameter 'ports' is missing"
+	errMissingLabels        = "parameter 'labels' must be an object"
+	errEmptyName            = "parameter 'name' must be a non-empty string"
+	errEmptyImage           = "parameter 'image' must be a non-empty string"
+	errEmptyPod             = "parameter 'pod' must be a non-empty string"
+	errEmptyPorts           = "parameter 'ports' must be a non-empty array"
+	errEmptyLabels          = "parameter 'labels' must be a non-empty object"
+	errNoUpdateParams       = "at least one field to update must be specified"
+	errNoNameOrLabelsParams = "either 'name' or 'labels' parameter must be provided"
 )
 
 // toolHandler is an alias, so handlers stay plain functions to the MCP library.
@@ -30,11 +30,11 @@ type toolHandler = func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResu
 // nameFromRequest returns the "name" argument, which must not be empty.
 func nameFromRequest(request mcp.CallToolRequest) (string, error) {
 	if request.GetArguments()["name"] == nil {
-		return "", errors.New(errMissingName) //nolint:staticcheck // a full sentence for the assistant
+		return "", errors.New(errMissingName)
 	}
 	name := request.GetString("name", "")
 	if name == "" {
-		return "", errors.New(errEmptyName) //nolint:staticcheck // a full sentence for the assistant
+		return "", errors.New(errEmptyName)
 	}
 	return name, nil
 }

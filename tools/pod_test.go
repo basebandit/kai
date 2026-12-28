@@ -137,7 +137,7 @@ func TestCreatePodHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockPodFactory, mockPod *testmocks.MockPod) {
 				// No setup needed
 			},
-			expectedOutput:    "Required parameter 'name' is missing",
+			expectedOutput:    "required parameter 'name' is missing",
 			expectPodCreation: false,
 		},
 		{
@@ -149,7 +149,7 @@ func TestCreatePodHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockPodFactory, mockPod *testmocks.MockPod) {
 				// No setup needed
 			},
-			expectedOutput:    "Required parameter 'image' is missing",
+			expectedOutput:    "required parameter 'image' is missing",
 			expectPodCreation: false,
 		},
 		{
@@ -381,7 +381,7 @@ func TestGetPodHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockPodFactory, mockPod *testmocks.MockPod) {
 				// No setup needed
 			},
-			expectedOutput:    "Required parameter 'name' is missing",
+			expectedOutput:    "required parameter 'name' is missing",
 			expectPodCreation: false,
 		},
 		{
@@ -393,7 +393,7 @@ func TestGetPodHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockPodFactory, mockPod *testmocks.MockPod) {
 				// No setup needed
 			},
-			expectedOutput:    "Parameter 'name' must be a non-empty string",
+			expectedOutput:    "parameter 'name' must be a non-empty string",
 			expectPodCreation: false,
 		},
 		{
@@ -494,7 +494,7 @@ func TestDeletePodHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockPodFactory, mockPod *testmocks.MockPod) {
 				// No setup needed
 			},
-			expectedOutput:    "Required parameter 'name' is missing",
+			expectedOutput:    "required parameter 'name' is missing",
 			expectPodCreation: false,
 		},
 		{
@@ -609,7 +609,7 @@ func TestStreamLogsHandler(t *testing.T) {
 			mockSetup: func(mockCM *testmocks.MockClusterManager, mockFactory *testmocks.MockPodFactory, mockPod *testmocks.MockPod) {
 				// No setup needed
 			},
-			expectedOutput:    "Required parameter 'pod' is missing",
+			expectedOutput:    "required parameter 'pod' is missing",
 			expectPodCreation: false,
 		},
 	}

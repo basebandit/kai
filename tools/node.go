@@ -10,7 +10,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-const errMissingNode = "Required parameter 'name' (node name) is missing"
+const errMissingNode = "required parameter 'name' (node name) is missing"
 
 // RegisterNodeTools registers node management tools.
 func RegisterNodeTools(s kai.ServerInterface, cm kai.ClusterManager) {

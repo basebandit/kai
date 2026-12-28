@@ -165,7 +165,7 @@ func deleteNamespaceHandler(cm kai.ClusterManager) toolHandler {
 		}
 
 		if namespace.Name == "" && len(namespace.Labels) == 0 {
-			return mcp.NewToolResultError("Either namespace name or label selector must be provided"), nil
+			return mcp.NewToolResultError("either namespace name or label selector must be provided"), nil
 		}
 
 		result, err := namespace.Delete(ctx, cm)

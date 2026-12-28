@@ -158,7 +158,7 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 		rulesArg, hasRules := request.GetArguments()["rules"]
 		defaultBackendArg, hasDefaultBackend := request.GetArguments()["default_backend"]
 		if !hasRules && !hasDefaultBackend {
-			return mcp.NewToolResultError("Required parameter 'rules' or 'default_backend' is missing"), nil
+			return mcp.NewToolResultError("required parameter 'rules' or 'default_backend' is missing"), nil
 		}
 
 		var rulesSlice []interface{}
@@ -167,7 +167,7 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 			rulesSlice, ok = rulesArg.([]interface{})
 			if !ok || len(rulesSlice) == 0 {
 				if !hasDefaultBackend {
-					return mcp.NewToolResultError("Parameter 'rules' must be a non-empty array"), nil
+					return mcp.NewToolResultError("parameter 'rules' must be a non-empty array"), nil
 				}
 				rulesSlice = nil
 			}
