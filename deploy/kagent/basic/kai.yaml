@@ -1,11 +1,6 @@
-# Runs Kai under kagent with read-only access.
-#
-# The MCP endpoint here has no token: anyone who can reach the Service can read
-# what the kai-kagent-read role below allows. Keep the Service inside the cluster, or use
-# deploy/base, which adds a token and a NetworkPolicy.
-#
-# Requires the kmcp controller (kagent) installed and the `kagent` namespace.
-# Apply with: kubectl apply -f deploy/kagent/kai.example.yaml
+# Runs Kai as an MCPServer managed by kagent. Read-only, and without a token:
+# anyone who can reach the Service can read what the role below allows.
+# See ../production for a setup with a token and a network policy.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -88,6 +83,15 @@ spec:
       - "-in-cluster"
       - "-read-only"
     serviceAccountName: kai
+    podSecurityContext:
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
     resources:
       requests:
         cpu: "50m"
