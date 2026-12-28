@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/basebandit/kai"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 )
@@ -54,14 +54,14 @@ func (c *ConfigMap) Create(ctx context.Context, cm kai.ClusterManager) (string, 
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, c.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, c.Namespace)
 	if err != nil {
-		slog.Warn("namespace not found for ConfigMap create",
+		slog.Warn("namespace check failed for ConfigMap create",
 			slog.String("name", c.Name),
 			slog.String("namespace", c.Namespace),
 			slog.String("error", err.Error()),
 		)
-		return result, fmt.Errorf("namespace %q not found: %w", c.Namespace, err)
+		return result, err
 	}
 
 	configMap := &corev1.ConfigMap{
@@ -132,16 +132,14 @@ func (c *ConfigMap) Get(ctx context.Context, cm kai.ClusterManager) (string, err
 	}
 
 	var configMap *corev1.ConfigMap
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
 		configMap, getErr = client.CoreV1().ConfigMaps(c.Namespace).Get(ctx, c.Name, metav1.GetOptions{})
 		return getErr
 	})
 
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			slog.Warn("ConfigMap not found",
 				slog.String("name", c.Name),
 				slog.String("namespace", c.Namespace),
@@ -154,7 +152,7 @@ func (c *ConfigMap) Get(ctx context.Context, cm kai.ClusterManager) (string, err
 			slog.String("namespace", c.Namespace),
 			slog.String("error", err.Error()),
 		)
-		return result, fmt.Errorf("failed to get ConfigMap %q: %v", c.Name, err)
+		return result, fmt.Errorf("failed to get ConfigMap %q: %w", c.Name, err)
 	}
 
 	return formatConfigMap(configMap), nil

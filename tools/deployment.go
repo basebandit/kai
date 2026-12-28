@@ -287,12 +287,12 @@ func getDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) func
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -314,7 +314,7 @@ func getDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) func
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -359,7 +359,7 @@ func listDeploymentsHandler(cm kai.ClusterManager, factory DeploymentFactory) fu
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -373,12 +373,12 @@ func describeDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory)
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -401,7 +401,7 @@ func describeDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory)
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -419,22 +419,22 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		imageArg, ok := request.GetArguments()["image"]
 		if !ok || imageArg == nil {
-			return mcp.NewToolResultText(errMissingImage), nil
+			return mcp.NewToolResultError(errMissingImage), nil
 		}
 
 		image, ok := imageArg.(string)
 		if !ok || image == "" {
-			return mcp.NewToolResultText(errEmptyImage), nil
+			return mcp.NewToolResultError(errEmptyImage), nil
 		}
 
 		if replicasArg, ok := request.GetArguments()["replicas"].(float64); ok {
@@ -448,7 +448,7 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 		if containerPortArg, ok := request.GetArguments()["container_port"].(string); ok && containerPortArg != "" {
 			errMsg := validateContainerPort(containerPortArg)
 			if errMsg != nil {
-				return mcp.NewToolResultText(errMsg.Error()), nil
+				return mcp.NewToolResultError(errMsg.Error()), nil
 			}
 			params.ContainerPort = containerPortArg
 		}
@@ -464,7 +464,7 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 		if imagePullPolicyArg, ok := request.GetArguments()["image_pull_policy"].(string); ok {
 			errMsg := validateImagePullPolicy(imagePullPolicyArg)
 			if errMsg != nil {
-				return mcp.NewToolResultText(errMsg.Error()), nil
+				return mcp.NewToolResultError(errMsg.Error()), nil
 			}
 			params.ImagePullPolicy = imagePullPolicyArg
 		}
@@ -487,7 +487,7 @@ func createDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -503,12 +503,12 @@ func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		params.Name = name
@@ -539,7 +539,7 @@ func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 		if containerPortArg, ok := request.GetArguments()["container_port"].(string); ok && containerPortArg != "" {
 			errMsg := validateContainerPort(containerPortArg)
 			if errMsg != nil {
-				return mcp.NewToolResultText(errMsg.Error()), nil
+				return mcp.NewToolResultError(errMsg.Error()), nil
 			}
 			params.ContainerPort = containerPortArg
 			hasUpdateParams = true
@@ -558,14 +558,14 @@ func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 		if imagePullPolicyArg, ok := request.GetArguments()["image_pull_policy"].(string); ok {
 			errMsg := validateImagePullPolicy(imagePullPolicyArg)
 			if errMsg != nil {
-				return mcp.NewToolResultText(errMsg.Error()), nil
+				return mcp.NewToolResultError(errMsg.Error()), nil
 			}
 			params.ImagePullPolicy = imagePullPolicyArg
 			hasUpdateParams = true
 		}
 
 		if !hasUpdateParams {
-			return mcp.NewToolResultText(errNoUpdateParams), nil
+			return mcp.NewToolResultError(errNoUpdateParams), nil
 		}
 
 		deployment := factory.NewDeployment(params)
@@ -576,7 +576,7 @@ func updateDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -587,12 +587,12 @@ func deleteDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -608,7 +608,7 @@ func deleteDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) f
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.Delete(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -619,22 +619,22 @@ func scaleDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) fu
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		replicasArg, ok := request.GetArguments()["replicas"]
 		if !ok || replicasArg == nil {
-			return mcp.NewToolResultText("missing required parameter: replicas"), nil
+			return mcp.NewToolResultError("missing required parameter: replicas"), nil
 		}
 
 		replicas, ok := replicasArg.(float64)
 		if !ok {
-			return mcp.NewToolResultText("invalid replicas parameter: must be a number"), nil
+			return mcp.NewToolResultError("invalid replicas parameter: must be a number"), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -651,7 +651,7 @@ func scaleDeploymentHandler(cm kai.ClusterManager, factory DeploymentFactory) fu
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.Scale(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -662,12 +662,12 @@ func rolloutStatusHandler(cm kai.ClusterManager, factory DeploymentFactory) func
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -683,7 +683,7 @@ func rolloutStatusHandler(cm kai.ClusterManager, factory DeploymentFactory) func
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.RolloutStatus(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -694,12 +694,12 @@ func rolloutHistoryHandler(cm kai.ClusterManager, factory DeploymentFactory) fun
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -715,7 +715,7 @@ func rolloutHistoryHandler(cm kai.ClusterManager, factory DeploymentFactory) fun
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.RolloutHistory(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -726,12 +726,12 @@ func rolloutUndoHandler(cm kai.ClusterManager, factory DeploymentFactory) func(c
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		var revision int64
@@ -752,7 +752,7 @@ func rolloutUndoHandler(cm kai.ClusterManager, factory DeploymentFactory) func(c
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.RolloutUndo(ctx, cm, revision)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -763,12 +763,12 @@ func rolloutRestartHandler(cm kai.ClusterManager, factory DeploymentFactory) fun
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -784,7 +784,7 @@ func rolloutRestartHandler(cm kai.ClusterManager, factory DeploymentFactory) fun
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.RolloutRestart(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -795,12 +795,12 @@ func rolloutPauseHandler(cm kai.ClusterManager, factory DeploymentFactory) func(
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -816,7 +816,7 @@ func rolloutPauseHandler(cm kai.ClusterManager, factory DeploymentFactory) func(
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.RolloutPause(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil
@@ -827,12 +827,12 @@ func rolloutResumeHandler(cm kai.ClusterManager, factory DeploymentFactory) func
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -848,7 +848,7 @@ func rolloutResumeHandler(cm kai.ClusterManager, factory DeploymentFactory) func
 		deployment := factory.NewDeployment(params)
 		resultText, err := deployment.RolloutResume(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(err.Error()), nil
+			return mcp.NewToolResultError(err.Error()), nil
 		}
 
 		return mcp.NewToolResultText(resultText), nil

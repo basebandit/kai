@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/basebandit/kai"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 )
@@ -62,14 +62,14 @@ func (j *Job) Create(ctx context.Context, cm kai.ClusterManager) (string, error)
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, j.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, j.Namespace)
 	if err != nil {
-		slog.Warn("namespace not found for Job create",
+		slog.Warn("namespace check failed for Job create",
 			slog.String("name", j.Name),
 			slog.String("namespace", j.Namespace),
 			slog.String("error", err.Error()),
 		)
-		return result, fmt.Errorf("namespace %q not found: %w", j.Namespace, err)
+		return result, err
 	}
 
 	restartPolicy := corev1.RestartPolicyNever
@@ -178,16 +178,14 @@ func (j *Job) Get(ctx context.Context, cm kai.ClusterManager) (string, error) {
 	}
 
 	var job *batchv1.Job
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
 		job, getErr = client.BatchV1().Jobs(j.Namespace).Get(ctx, j.Name, metav1.GetOptions{})
 		return getErr
 	})
 
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			slog.Warn("Job not found",
 				slog.String("name", j.Name),
 				slog.String("namespace", j.Namespace),
@@ -200,7 +198,7 @@ func (j *Job) Get(ctx context.Context, cm kai.ClusterManager) (string, error) {
 			slog.String("namespace", j.Namespace),
 			slog.String("error", err.Error()),
 		)
-		return result, fmt.Errorf("failed to get Job %q: %v", j.Name, err)
+		return result, fmt.Errorf("failed to get Job %q: %w", j.Name, err)
 	}
 
 	return formatJob(job), nil

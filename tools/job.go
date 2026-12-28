@@ -164,22 +164,22 @@ func createJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx contex
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		imageArg, ok := request.GetArguments()["image"]
 		if !ok || imageArg == nil {
-			return mcp.NewToolResultText(errMissingImage), nil
+			return mcp.NewToolResultError(errMissingImage), nil
 		}
 
 		image, ok := imageArg.(string)
 		if !ok || image == "" {
-			return mcp.NewToolResultText(errEmptyImage), nil
+			return mcp.NewToolResultError(errEmptyImage), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -244,7 +244,7 @@ func createJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx contex
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to create Job: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to create Job: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -257,12 +257,12 @@ func getJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx context.C
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -283,7 +283,7 @@ func getJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx context.C
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get Job: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get Job: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -326,7 +326,7 @@ func listJobsHandler(cm kai.ClusterManager, factory JobFactory) func(ctx context
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list Jobs: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list Jobs: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -339,12 +339,12 @@ func deleteJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx contex
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -365,7 +365,7 @@ func deleteJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx contex
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete Job: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete Job: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -376,12 +376,12 @@ func updateJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx contex
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -406,7 +406,7 @@ func updateJobHandler(cm kai.ClusterManager, factory JobFactory) func(ctx contex
 		job := factory.NewJob(params)
 		result, err := job.Update(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to update Job: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to update Job: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil

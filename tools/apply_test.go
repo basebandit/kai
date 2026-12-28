@@ -54,4 +54,5 @@ data:
 	r, err = applyYAMLHandler(mockCM)(ctx, toolRequest(nil))
 	assert.NoError(t, err)
 	assert.Contains(t, resultText(t, r), "manifest")
+	assert.True(t, r.IsError)
 }

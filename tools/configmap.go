@@ -141,12 +141,12 @@ func createConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -183,7 +183,7 @@ func createConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to create ConfigMap: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to create ConfigMap: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -196,12 +196,12 @@ func getConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(c
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -222,7 +222,7 @@ func getConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) func(c
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get ConfigMap: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get ConfigMap: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -265,7 +265,7 @@ func listConfigMapsHandler(cm kai.ClusterManager, factory ConfigMapFactory) func
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list ConfigMaps: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list ConfigMaps: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -278,12 +278,12 @@ func deleteConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -304,7 +304,7 @@ func deleteConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete ConfigMap: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete ConfigMap: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -317,12 +317,12 @@ func updateConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cm.GetCurrentNamespace()
@@ -359,7 +359,7 @@ func updateConfigMapHandler(cm kai.ClusterManager, factory ConfigMapFactory) fun
 				slog.String("namespace", namespace),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to update ConfigMap: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to update ConfigMap: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil

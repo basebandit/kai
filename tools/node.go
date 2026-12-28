@@ -61,11 +61,11 @@ func RegisterNodeTools(s kai.ServerInterface, cm kai.ClusterManager) {
 func nodeNameFromRequest(request mcp.CallToolRequest) (string, *mcp.CallToolResult) {
 	nameArg, ok := request.GetArguments()["name"]
 	if !ok || nameArg == nil {
-		return "", mcp.NewToolResultText(errMissingNode)
+		return "", mcp.NewToolResultError(errMissingNode)
 	}
 	name, ok := nameArg.(string)
 	if !ok || name == "" {
-		return "", mcp.NewToolResultText(errEmptyName)
+		return "", mcp.NewToolResultError(errEmptyName)
 	}
 	return name, nil
 }
@@ -76,7 +76,7 @@ func listNodesHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 		node := cluster.Node{}
 		result, err := node.List(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list nodes: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list nodes: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -92,7 +92,7 @@ func getNodeHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp
 		node := cluster.Node{Name: name}
 		result, err := node.Get(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get node: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get node: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -116,7 +116,7 @@ func cordonNodeHandler(cm kai.ClusterManager, uncordon bool) func(ctx context.Co
 			result, err = node.Cordon(ctx, cm)
 		}
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to update node: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to update node: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -146,7 +146,7 @@ func drainNodeHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 
 		result, err := node.Drain(ctx, cm, ignoreDaemonSets, deleteLocalData, gracePeriod)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to drain node: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to drain node: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}

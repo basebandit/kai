@@ -29,7 +29,7 @@ func deleteYAMLHandler(cm kai.ClusterManager) func(ctx context.Context, request 
 
 		manifest, ok := request.GetArguments()["manifest"].(string)
 		if !ok || manifest == "" {
-			return mcp.NewToolResultText("Required parameter 'manifest' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'manifest' is missing"), nil
 		}
 
 		del := cluster.Delete{Manifest: manifest}
@@ -39,7 +39,7 @@ func deleteYAMLHandler(cm kai.ClusterManager) func(ctx context.Context, request 
 
 		result, err := del.Run(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("failed to delete manifest: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("failed to delete manifest: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}

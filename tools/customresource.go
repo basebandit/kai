@@ -65,7 +65,7 @@ func listCRDsHandler(cm kai.ClusterManager) func(ctx context.Context, request mc
 		cr := cluster.CustomResource{}
 		result, err := cr.ListCRDs(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list CRDs: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list CRDs: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -80,7 +80,7 @@ func getCRDHandler(cm kai.ClusterManager) func(ctx context.Context, request mcp.
 		cr := cluster.CustomResource{Name: name}
 		result, err := cr.GetCRD(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get CRD: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get CRD: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -93,12 +93,12 @@ func customResourceFromRequest(request mcp.CallToolRequest) (cluster.CustomResou
 	}
 	version, ok := request.GetArguments()["version"].(string)
 	if !ok || version == "" {
-		return cr, mcp.NewToolResultText("Required parameter 'version' is missing")
+		return cr, mcp.NewToolResultError("Required parameter 'version' is missing")
 	}
 	cr.Version = version
 	resource, ok := request.GetArguments()["resource"].(string)
 	if !ok || resource == "" {
-		return cr, mcp.NewToolResultText("Required parameter 'resource' is missing")
+		return cr, mcp.NewToolResultError("Required parameter 'resource' is missing")
 	}
 	cr.Resource = resource
 	if ns, ok := request.GetArguments()["namespace"].(string); ok {
@@ -120,7 +120,7 @@ func listCustomResourcesHandler(cm kai.ClusterManager) func(ctx context.Context,
 		}
 		result, err := cr.List(ctx, cm, allNamespaces)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list custom resources: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list custom resources: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -140,7 +140,7 @@ func getCustomResourceHandler(cm kai.ClusterManager) func(ctx context.Context, r
 		cr.Name = name
 		result, err := cr.Get(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get custom resource: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get custom resource: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -160,7 +160,7 @@ func deleteCustomResourceHandler(cm kai.ClusterManager) func(ctx context.Context
 		cr.Name = name
 		result, err := cr.Delete(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete custom resource: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete custom resource: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -172,7 +172,7 @@ func listAPIResourcesHandler(cm kai.ClusterManager) func(ctx context.Context, re
 		cr := cluster.CustomResource{}
 		result, err := cr.ListAPIResources(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list API resources: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list API resources: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}

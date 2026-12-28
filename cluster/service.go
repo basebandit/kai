@@ -9,6 +9,7 @@ import (
 
 	"github.com/basebandit/kai"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/util/retry"
@@ -50,9 +51,9 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 	defer cancel()
 
 	// Verify the namespace exists
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, s.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, s.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace %q not found: %w", s.Namespace, err)
+		return result, err
 	}
 
 	// Validate service
@@ -221,27 +222,24 @@ func (s *Service) Get(ctx context.Context, cm kai.ClusterManager) (string, error
 	}
 
 	// Verify the namespace exists
-	_, err = client.CoreV1().Namespaces().Get(ctx, s.Namespace, metav1.GetOptions{})
+	err = checkNamespace(ctx, client, s.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace '%s' not found: %v", s.Namespace, err)
+		return result, err
 	}
 
 	// Use retry for potential transient issues
 	var service *corev1.Service
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		// Only retry on transient errors
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
 		service, getErr = client.CoreV1().Services(s.Namespace).Get(ctx, s.Name, metav1.GetOptions{})
 		return getErr
 	})
 
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			return result, fmt.Errorf("service '%s' not found in namespace '%s'", s.Name, s.Namespace)
 		}
-		return result, fmt.Errorf("failed to get service '%s' in namespace '%s': %v", s.Name, s.Namespace, err)
+		return result, fmt.Errorf("failed to get service '%s' in namespace '%s': %w", s.Name, s.Namespace, err)
 	}
 
 	result = formatService(service)
@@ -284,9 +282,9 @@ func (s *Service) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 		result += formatServiceList(services, true)
 	} else {
 		// First verify the namespace exists
-		_, err = client.CoreV1().Namespaces().Get(timeoutCtx, namespace, metav1.GetOptions{})
+		err = checkNamespace(timeoutCtx, client, namespace)
 		if err != nil {
-			return result, fmt.Errorf("namespace %q not found: %w", namespace, err)
+			return result, err
 		}
 
 		services, err := client.CoreV1().Services(namespace).List(timeoutCtx, listOptions)
@@ -318,9 +316,9 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, s.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, s.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace %q not found: %w", s.Namespace, err)
+		return result, err
 	}
 
 	if s.Name != "" {

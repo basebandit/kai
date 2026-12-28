@@ -81,12 +81,12 @@ func createNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cluster.Namespace{
@@ -107,7 +107,7 @@ func createNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 				slog.String("name", name),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to create namespace: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to create namespace: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -120,12 +120,12 @@ func getNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, reques
 
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cluster.Namespace{
@@ -138,7 +138,7 @@ func getNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, reques
 				slog.String("name", name),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get namespace: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get namespace: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -162,7 +162,7 @@ func listNamespacesHandler(cm kai.ClusterManager) func(ctx context.Context, requ
 				slog.String("label_selector", labelSelector),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list namespaces: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list namespaces: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -184,7 +184,7 @@ func deleteNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 		}
 
 		if namespace.Name == "" && len(namespace.Labels) == 0 {
-			return mcp.NewToolResultText("Either namespace name or label selector must be provided"), nil
+			return mcp.NewToolResultError("Either namespace name or label selector must be provided"), nil
 		}
 
 		result, err := namespace.Delete(ctx, cm)
@@ -193,7 +193,7 @@ func deleteNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 				slog.String("name", namespace.Name),
 				slog.String("error", err.Error()),
 			)
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to delete namespace: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to delete namespace: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
@@ -204,12 +204,12 @@ func updateNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		nameArg, ok := request.GetArguments()["name"]
 		if !ok || nameArg == nil {
-			return mcp.NewToolResultText(errMissingName), nil
+			return mcp.NewToolResultError(errMissingName), nil
 		}
 
 		name, ok := nameArg.(string)
 		if !ok || name == "" {
-			return mcp.NewToolResultText(errEmptyName), nil
+			return mcp.NewToolResultError(errEmptyName), nil
 		}
 
 		namespace := cluster.Namespace{
@@ -226,7 +226,7 @@ func updateNamespaceHandler(cm kai.ClusterManager) func(ctx context.Context, req
 
 		result, err := namespace.Update(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to update namespace: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to update namespace: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil

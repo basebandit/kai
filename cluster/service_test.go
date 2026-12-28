@@ -551,7 +551,7 @@ func testGetService(t *testing.T) {
 				fakeClient := fake.NewSimpleClientset()
 				mockCM.On("GetCurrentClient").Return(fakeClient, nil)
 			},
-			expectedError: "namespace 'nonexistent-namespace' not found",
+			expectedError: "not found",
 		},
 	}
 

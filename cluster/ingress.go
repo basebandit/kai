@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/basebandit/kai"
 	networkingv1 "k8s.io/api/networking/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 )
@@ -56,14 +56,14 @@ func (i *Ingress) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, i.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, i.Namespace)
 	if err != nil {
-		slog.Warn("namespace not found for Ingress create",
+		slog.Warn("namespace check failed for Ingress create",
 			slog.String("name", i.Name),
 			slog.String("namespace", i.Namespace),
 			slog.String("error", err.Error()),
 		)
-		return result, fmt.Errorf("namespace %q not found: %w", i.Namespace, err)
+		return result, err
 	}
 
 	ingress := &networkingv1.Ingress{
@@ -191,19 +191,17 @@ func (i *Ingress) Get(ctx context.Context, cm kai.ClusterManager) (string, error
 	}
 
 	var ingress *networkingv1.Ingress
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
 		ingress, getErr = client.NetworkingV1().Ingresses(i.Namespace).Get(ctx, i.Name, metav1.GetOptions{})
 		return getErr
 	})
 
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			return result, fmt.Errorf("Ingress %q not found in namespace %q", i.Name, i.Namespace)
 		}
-		return result, fmt.Errorf("failed to get Ingress %q: %v", i.Name, err)
+		return result, fmt.Errorf("failed to get Ingress %q: %w", i.Name, err)
 	}
 
 	return formatIngress(ingress), nil

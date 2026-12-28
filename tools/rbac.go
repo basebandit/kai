@@ -71,7 +71,7 @@ func rbacListHandler(cm kai.ClusterManager, kind string) func(ctx context.Contex
 			result, err = rbac.ListServiceAccounts(ctx, cm, allNamespaces)
 		}
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list %s: %s", kind, err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list %s: %s", kind, err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}
@@ -106,7 +106,7 @@ func rbacGetHandler(cm kai.ClusterManager, kind string) func(ctx context.Context
 			result, err = rbac.GetServiceAccount(ctx, cm)
 		}
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to get %s: %s", kind, err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to get %s: %s", kind, err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}

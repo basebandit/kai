@@ -29,7 +29,7 @@ func applyYAMLHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 
 		manifest, ok := request.GetArguments()["manifest"].(string)
 		if !ok || manifest == "" {
-			return mcp.NewToolResultText("Required parameter 'manifest' is missing"), nil
+			return mcp.NewToolResultError("Required parameter 'manifest' is missing"), nil
 		}
 
 		apply := cluster.Apply{Manifest: manifest}
@@ -43,7 +43,7 @@ func applyYAMLHandler(cm kai.ClusterManager) func(ctx context.Context, request m
 
 		result, err := apply.Run(ctx, cm)
 		if err != nil {
-			return mcp.NewToolResultText(fmt.Sprintf("failed to apply manifest: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("failed to apply manifest: %s", err.Error())), nil
 		}
 		return mcp.NewToolResultText(result), nil
 	}

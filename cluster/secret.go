@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/basebandit/kai"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 )
@@ -39,9 +39,9 @@ func (s *Secret) Create(ctx context.Context, cm kai.ClusterManager) (string, err
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, s.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, s.Namespace)
 	if err != nil {
-		return result, fmt.Errorf("namespace %q not found: %w", s.Namespace, err)
+		return result, err
 	}
 
 	secret := &corev1.Secret{
@@ -97,19 +97,17 @@ func (s *Secret) Get(ctx context.Context, cm kai.ClusterManager) (string, error)
 	}
 
 	var secret *corev1.Secret
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
 		secret, getErr = client.CoreV1().Secrets(s.Namespace).Get(ctx, s.Name, metav1.GetOptions{})
 		return getErr
 	})
 
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			return result, fmt.Errorf("Secret %q not found in namespace %q", s.Name, s.Namespace)
 		}
-		return result, fmt.Errorf("failed to get Secret %q: %v", s.Name, err)
+		return result, fmt.Errorf("failed to get Secret %q: %w", s.Name, err)
 	}
 
 	return formatSecret(secret), nil

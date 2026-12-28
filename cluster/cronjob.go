@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/basebandit/kai"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
 )
@@ -66,14 +66,14 @@ func (c *CronJob) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 	timeoutCtx, cancel := context.WithTimeout(ctx, defaultTimeout)
 	defer cancel()
 
-	_, err = client.CoreV1().Namespaces().Get(timeoutCtx, c.Namespace, metav1.GetOptions{})
+	err = checkNamespace(timeoutCtx, client, c.Namespace)
 	if err != nil {
-		slog.Warn("namespace not found for CronJob create",
+		slog.Warn("namespace check failed for CronJob create",
 			slog.String("name", c.Name),
 			slog.String("namespace", c.Namespace),
 			slog.String("error", err.Error()),
 		)
-		return result, fmt.Errorf("namespace %q not found: %w", c.Namespace, err)
+		return result, err
 	}
 
 	restartPolicy := corev1.RestartPolicyOnFailure
@@ -201,16 +201,14 @@ func (c *CronJob) Get(ctx context.Context, cm kai.ClusterManager) (string, error
 	}
 
 	var cronJob *batchv1.CronJob
-	err = retry.OnError(retry.DefaultRetry, func(err error) bool {
-		return !strings.Contains(err.Error(), "not found")
-	}, func() error {
+	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
 		cronJob, getErr = client.BatchV1().CronJobs(c.Namespace).Get(ctx, c.Name, metav1.GetOptions{})
 		return getErr
 	})
 
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
+		if apierrors.IsNotFound(err) {
 			slog.Warn("CronJob not found",
 				slog.String("name", c.Name),
 				slog.String("namespace", c.Namespace),
@@ -223,7 +221,7 @@ func (c *CronJob) Get(ctx context.Context, cm kai.ClusterManager) (string, error
 			slog.String("namespace", c.Namespace),
 			slog.String("error", err.Error()),
 		)
-		return result, fmt.Errorf("failed to get CronJob %q: %v", c.Name, err)
+		return result, fmt.Errorf("failed to get CronJob %q: %w", c.Name, err)
 	}
 
 	return formatCronJob(cronJob), nil

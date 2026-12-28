@@ -59,7 +59,7 @@ func listEventsHandler(cm kai.ClusterManager) func(ctx context.Context, request 
 		result, err := event.List(ctx, cm)
 		if err != nil {
 			slog.Warn("failed to list events", slog.String("error", err.Error()))
-			return mcp.NewToolResultText(fmt.Sprintf("Failed to list events: %s", err.Error())), nil
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to list events: %s", err.Error())), nil
 		}
 
 		return mcp.NewToolResultText(result), nil
