@@ -38,9 +38,6 @@ func (e *Event) List(ctx context.Context, cm kai.ClusterManager) (string, error)
 	}
 
 	listOptions := metav1.ListOptions{}
-	if e.Limit > 0 {
-		listOptions.Limit = e.Limit
-	}
 
 	var selectors []fields.Selector
 	if e.Type != "" {
@@ -65,7 +62,12 @@ func (e *Event) List(ctx context.Context, cm kai.ClusterManager) (string, error)
 		return "No events found", nil
 	}
 
-	return formatEventList(events, e.AllNamespaces), nil
+	// The API server can't sort, so the limit applies after sorting by time.
+	limit := e.Limit
+	if limit <= 0 {
+		limit = defaultPageSize
+	}
+	return formatEventList(events, e.AllNamespaces, int(limit)), nil
 }
 
 func eventTime(e corev1.Event) metav1.Time {
@@ -78,12 +80,15 @@ func eventTime(e corev1.Event) metav1.Time {
 	return e.FirstTimestamp
 }
 
-func formatEventList(events *corev1.EventList, allNamespaces bool) string {
+func formatEventList(events *corev1.EventList, allNamespaces bool, limit int) string {
 	items := make([]corev1.Event, len(events.Items))
 	copy(items, events.Items)
 	sort.Slice(items, func(i, j int) bool {
 		return eventTime(items[i]).After(eventTime(items[j]).Time)
 	})
+
+	older := max(len(items)-limit, 0)
+	items = items[:len(items)-older]
 
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Events (%d):\n", len(items))
@@ -105,6 +110,9 @@ func formatEventList(events *corev1.EventList, allNamespaces bool) string {
 			fmt.Fprintf(&sb, "    last seen: %s ago\n", age)
 		}
 		fmt.Fprintf(&sb, "    message: %s\n", strings.TrimSpace(ev.Message))
+	}
+	if older > 0 {
+		fmt.Fprintf(&sb, "\n%d older events not shown. Raise limit, or filter by type or involved_object.", older)
 	}
 	return strings.TrimRight(sb.String(), "\n")
 }
