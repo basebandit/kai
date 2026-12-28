@@ -11,7 +11,7 @@ description: Go conventions for Kai. Use when adding or changing an MCP tool, a 
 2. **Handler** in `tools/<resource>.go`: read arguments with a checked type assertion (`v, ok := args["x"].(string)`), call the operator, wrap the result.
 3. **Declaration** in the `Register…Tools` function, with one annotation helper from `tools/annotations.go`. The annotation is functional: `--read-only` registers only tools marked read-only.
 4. **Registration** of a new `Register…Tools` function in `registerAllTools` in `cmd/kai/main.go`.
-5. **RBAC** in `deploy/`, and Features in `README.md` when the tool adds a new capability.
+5. **RBAC** in `deploy/`, and "What you can do with it" in `README.md` when the tool adds a new capability.
 
 Done when the operator and the handler each have a test for success and for
 failure, and the checks in `AGENTS.md` pass.
