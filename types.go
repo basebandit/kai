@@ -8,6 +8,9 @@ type ContextInfo struct {
 	Namespace  string
 	ServerURL  string
 	ConfigPath string
+	// SourceName is the context's name inside the kubeconfig at ConfigPath. It
+	// differs from Name, which carries the load prefix and can be renamed.
+	SourceName string
 	IsActive   bool
 }
 

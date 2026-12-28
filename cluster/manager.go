@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -90,20 +92,13 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 		return fmt.Errorf("failed to load in-cluster config: %w", err)
 	}
 
-	config.Timeout = 30 * time.Second
-
-	clientset, err := kubernetes.NewForConfig(config)
+	clients, err := cm.clientsForConfig(config)
 	if err != nil {
-		return fmt.Errorf("error creating client: %w", err)
+		return err
 	}
 
-	dynamicClient, err := dynamic.NewForConfig(config)
-	if err != nil {
-		return fmt.Errorf("error creating dynamic client: %w", err)
-	}
-
-	if err := testConnection(clientset); err != nil {
-		return fmt.Errorf("failed to connect to cluster: %w", err)
+	if err := testConnection(clients.typed); err != nil {
+		return err
 	}
 
 	// Detect the namespace from the service account namespace file
@@ -121,8 +116,8 @@ func (cm *Manager) LoadInClusterConfig(name string) error {
 
 	cm.kubeconfigs[name] = ""
 	cm.restConfigs[name] = config
-	cm.clients[name] = clientset
-	cm.dynamicClients[name] = dynamicClient
+	cm.clients[name] = clients.typed
+	cm.dynamicClients[name] = clients.dynamic
 	cm.contexts[name] = contextInfo
 	cm.currentContext = name
 
@@ -153,48 +148,54 @@ func (cm *Manager) LoadKubeConfig(name, path string) error {
 		return fmt.Errorf("context %s already exists", name)
 	}
 
-	allContexts, currentContext, err := extractAllContextsInfo(resolvedPath, name)
+	contexts, currentContext, err := readKubeconfigContexts(resolvedPath)
 	if err != nil {
 		return err
 	}
 
-	restConfig, clientset, dynamicClient, err := cm.createClients(resolvedPath)
-	if err != nil {
+	// Each context gets its own clients. Sharing one set across the file would
+	// send every request to whichever cluster current-context pointed at.
+	loaded := make(map[string]*contextClients, len(contexts))
+	for sourceName := range contexts {
+		clients, err := cm.createClients(resolvedPath, sourceName)
+		if err != nil {
+			if sourceName == currentContext {
+				return err
+			}
+			slog.Warn("skipping unusable kubeconfig context",
+				slog.String("context", sourceName),
+				slog.String("error", err.Error()),
+			)
+			continue
+		}
+		loaded[sourceName] = clients
+	}
+
+	current, ok := loaded[currentContext]
+	if !ok {
+		return fmt.Errorf("kubeconfig %s has no usable current-context", resolvedPath)
+	}
+	if err := testConnection(current.typed); err != nil {
 		return err
 	}
 
-	if err := testConnection(clientset); err != nil {
-		return err
+	for sourceName, clients := range loaded {
+		uniqueName := fmt.Sprintf("%s-%s", name, sourceName)
+		if _, exists := cm.contexts[uniqueName]; exists {
+			continue
+		}
+		contextInfo := contexts[sourceName]
+		contextInfo.Name = uniqueName
+		cm.kubeconfigs[uniqueName] = resolvedPath
+		cm.restConfigs[uniqueName] = clients.config
+		cm.clients[uniqueName] = clients.typed
+		cm.dynamicClients[uniqueName] = clients.dynamic
+		cm.contexts[uniqueName] = contextInfo
 	}
 
-	// Store all contexts from this kubeconfig
-	for contextName, contextInfo := range allContexts {
-		uniqueName := contextName
-		if name != "" {
-			uniqueName = fmt.Sprintf("%s-%s", name, contextName)
-		}
-
-		if _, exists := cm.contexts[uniqueName]; !exists {
-			cm.kubeconfigs[uniqueName] = resolvedPath
-			cm.restConfigs[uniqueName] = restConfig
-			cm.clients[uniqueName] = clientset
-			cm.dynamicClients[uniqueName] = dynamicClient
-			cm.contexts[uniqueName] = contextInfo
-			contextInfo.Name = uniqueName
-		}
-	}
-
-	// Set the current context from the kubeconfig as active
-	if currentContext != "" {
-		currentUniqueName := currentContext
-		if name != "" {
-			currentUniqueName = fmt.Sprintf("%s-%s", name, currentContext)
-		}
-
-		if cm.currentContext == "" && cm.contexts[currentUniqueName] != nil {
-			cm.currentContext = currentUniqueName
-			cm.contexts[currentUniqueName].IsActive = true
-		}
+	if cm.currentContext == "" {
+		cm.currentContext = fmt.Sprintf("%s-%s", name, currentContext)
+		cm.contexts[cm.currentContext].IsActive = true
 	}
 
 	return nil
@@ -207,30 +208,23 @@ func (cm *Manager) DeleteContext(name string) error {
 		return fmt.Errorf("context %s not found", name)
 	}
 
-	if cm.currentContext == name {
-		delete(cm.contexts, name)
-		delete(cm.clients, name)
-		delete(cm.dynamicClients, name)
-		delete(cm.kubeconfigs, name)
-		delete(cm.restConfigs, name)
-
-		cm.currentContext = ""
-		for contextName := range cm.contexts {
-			cm.currentContext = contextName
-			cm.contexts[contextName].IsActive = true
-			break
-		}
-		slog.Info("context deleted", slog.String("context", name), slog.String("new_current", cm.currentContext))
-		return nil
-	}
-
 	delete(cm.contexts, name)
 	delete(cm.clients, name)
 	delete(cm.dynamicClients, name)
 	delete(cm.kubeconfigs, name)
 	delete(cm.restConfigs, name)
 
-	slog.Info("context deleted", slog.String("context", name))
+	if cm.currentContext == name {
+		cm.currentContext = ""
+		// Fall back to the first remaining context by name so the outcome does
+		// not depend on map iteration order.
+		if remaining := slices.Sorted(maps.Keys(cm.contexts)); len(remaining) > 0 {
+			cm.currentContext = remaining[0]
+			cm.contexts[remaining[0]].IsActive = true
+		}
+	}
+
+	slog.Info("context deleted", slog.String("context", name), slog.String("current", cm.currentContext))
 	return nil
 }
 
@@ -321,11 +315,7 @@ func (cm *Manager) GetCurrentClient() (kubernetes.Interface, error) {
 		return client, nil
 	}
 
-	for _, client := range cm.clients {
-		return client, nil
-	}
-
-	return nil, errors.New("no clients available")
+	return nil, errors.New("no active context - use the switch_context tool first")
 }
 
 // GetCurrentDynamicClient returns the dynamic client for the current context
@@ -338,11 +328,7 @@ func (cm *Manager) GetCurrentDynamicClient() (dynamic.Interface, error) {
 		return client, nil
 	}
 
-	for _, client := range cm.dynamicClients {
-		return client, nil
-	}
-
-	return nil, errors.New("no dynamic clients available")
+	return nil, errors.New("no active context - use the switch_context tool first")
 }
 
 // SetCurrentNamespace sets the current namespace
@@ -375,21 +361,23 @@ func (cm *Manager) SetCurrentContext(contextName string) error {
 	}
 
 	previousContext := cm.currentContext
-	if cm.currentContext != "" {
-		if currentInfo, exists := cm.contexts[cm.currentContext]; exists {
-			currentInfo.IsActive = false
-		}
-	}
+	next := cm.contexts[contextName]
 
-	cm.currentContext = contextName
-	if contextInfo, exists := cm.contexts[contextName]; exists {
-		contextInfo.IsActive = true
-
-		// Update the kubeconfig file to reflect the context switch
-		if err := cm.updateKubeconfigCurrentContext(contextName, contextInfo.ConfigPath); err != nil {
+	// Persist first: if the write fails the active context must not change.
+	// In-cluster contexts have no kubeconfig to update.
+	if next != nil && next.ConfigPath != "" {
+		if err := updateKubeconfigCurrentContext(next.SourceName, next.ConfigPath); err != nil {
 			return fmt.Errorf("failed to update kubeconfig file: %w", err)
 		}
 	}
+
+	if previous, exists := cm.contexts[previousContext]; exists {
+		previous.IsActive = false
+	}
+	if next != nil {
+		next.IsActive = true
+	}
+	cm.currentContext = contextName
 
 	slog.Info("context switched",
 		slog.String("from", previousContext),
@@ -423,27 +411,17 @@ func resolvePath(path string) (string, error) {
 	return path, nil
 }
 
-// extractAllContextsInfo reads the kubeconfig file and extracts all context information
-func extractAllContextsInfo(path, prefix string) (map[string]*kai.ContextInfo, string, error) {
+// readKubeconfigContexts returns the contexts in the kubeconfig at path keyed by
+// their name in that file, along with the file's current-context.
+func readKubeconfigContexts(path string) (map[string]*kai.ContextInfo, string, error) {
 	cleanPath := filepath.Clean(path)
 
-	kubeconfigBytes, err := os.ReadFile(cleanPath)
+	rawConfig, err := clientcmd.LoadFromFile(cleanPath)
 	if err != nil {
 		return nil, "", fmt.Errorf("error reading kubeconfig file: %w", err)
 	}
 
-	clientConfig, err := clientcmd.NewClientConfigFromBytes(kubeconfigBytes)
-	if err != nil {
-		return nil, "", fmt.Errorf("error creating client config: %w", err)
-	}
-
-	rawConfig, err := clientConfig.RawConfig()
-	if err != nil {
-		return nil, "", fmt.Errorf("error getting raw config: %w", err)
-	}
-
-	contexts := make(map[string]*kai.ContextInfo)
-
+	contexts := make(map[string]*kai.ContextInfo, len(rawConfig.Contexts))
 	for contextName, context := range rawConfig.Contexts {
 		cluster, exists := rawConfig.Clusters[context.Cluster]
 		if !exists {
@@ -452,46 +430,31 @@ func extractAllContextsInfo(path, prefix string) (map[string]*kai.ContextInfo, s
 
 		contexts[contextName] = &kai.ContextInfo{
 			Name:       contextName,
+			SourceName: contextName,
 			Cluster:    context.Cluster,
 			User:       context.AuthInfo,
 			Namespace:  context.Namespace,
 			ServerURL:  cluster.Server,
 			ConfigPath: cleanPath,
-			IsActive:   false,
 		}
 	}
 
 	return contexts, rawConfig.CurrentContext, nil
 }
 
-// updateKubeconfigCurrentContext updates the current-context in the kubeconfig file
-func (cm *Manager) updateKubeconfigCurrentContext(contextName, configPath string) error {
-	// #nosec G304
-	kubeconfigBytes, err := os.ReadFile(configPath)
+// updateKubeconfigCurrentContext sets current-context in the kubeconfig at
+// configPath. sourceName must match a context name in that file exactly.
+func updateKubeconfigCurrentContext(sourceName, configPath string) error {
+	config, err := clientcmd.LoadFromFile(configPath)
 	if err != nil {
 		return fmt.Errorf("error reading kubeconfig file: %w", err)
 	}
 
-	config, err := clientcmd.Load([]byte(kubeconfigBytes))
-	if err != nil {
-		return fmt.Errorf("error parsing kubeconfig: %w", err)
+	if _, exists := config.Contexts[sourceName]; !exists {
+		return fmt.Errorf("context %s not found in kubeconfig", sourceName)
 	}
 
-	// Find the original context name in the kubeconfig
-	// (since we might have prefixed it in our manager)
-	originalContextName := ""
-	for name := range config.Contexts {
-		if strings.HasSuffix(contextName, name) || contextName == name {
-			originalContextName = name
-			break
-		}
-	}
-
-	if originalContextName == "" {
-		return fmt.Errorf("context %s not found in kubeconfig", contextName)
-	}
-
-	config.CurrentContext = originalContextName
+	config.CurrentContext = sourceName
 
 	if err := clientcmd.WriteToFile(*config, configPath); err != nil {
 		return fmt.Errorf("error writing kubeconfig file: %w", err)
@@ -500,29 +463,42 @@ func (cm *Manager) updateKubeconfigCurrentContext(contextName, configPath string
 	return nil
 }
 
-// createClients builds the rest.Config plus Kubernetes typed and dynamic
-// clients from a kubeconfig path. The rest.Config is returned so callers can
-// reuse it for port forwarding. The per-request timeout is taken from the
-// Manager so the user-facing --request-timeout flag is honored end-to-end.
-func (cm *Manager) createClients(path string) (*rest.Config, kubernetes.Interface, dynamic.Interface, error) {
-	config, err := clientcmd.BuildConfigFromFlags("", path)
+// contextClients holds everything needed to talk to one context's cluster.
+type contextClients struct {
+	config  *rest.Config
+	typed   kubernetes.Interface
+	dynamic dynamic.Interface
+}
+
+// createClients builds clients for one named context of the kubeconfig at path.
+func (cm *Manager) createClients(path, sourceName string) (*contextClients, error) {
+	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+		&clientcmd.ClientConfigLoadingRules{ExplicitPath: path},
+		&clientcmd.ConfigOverrides{CurrentContext: sourceName},
+	).ClientConfig()
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("error building config from flags: %w", err)
+		return nil, fmt.Errorf("error building config for context %s: %w", sourceName, err)
 	}
 
+	return cm.clientsForConfig(config)
+}
+
+// clientsForConfig applies the Manager's request settings to config and builds
+// the typed and dynamic clients from it.
+func (cm *Manager) clientsForConfig(config *rest.Config) (*contextClients, error) {
 	config.Timeout = cm.requestTimeout
 
 	clientset, err := kubernetes.NewForConfig(config)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("error creating client: %w", err)
+		return nil, fmt.Errorf("error creating client: %w", err)
 	}
 
 	dynamicClient, err := dynamic.NewForConfig(config)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("error creating dynamic client: %w", err)
+		return nil, fmt.Errorf("error creating dynamic client: %w", err)
 	}
 
-	return config, clientset, dynamicClient, nil
+	return &contextClients{config: config, typed: clientset, dynamic: dynamicClient}, nil
 }
 
 // testConnection tests the connection to the Kubernetes cluster
