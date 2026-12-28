@@ -3,6 +3,8 @@ package cluster
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -41,52 +43,50 @@ func (h *Health) Cluster(ctx context.Context, cm kai.ClusterManager) (string, er
 		return "", fmt.Errorf("failed to list pods: %w", err)
 	}
 
-	var ready, notReady, unschedulable int
-	for i := range nodes.Items {
-		node := nodes.Items[i]
+	return formatClusterHealth(nodes.Items, pods.Items), nil
+}
+
+func formatClusterHealth(nodes []corev1.Node, pods []corev1.Pod) string {
+	var ready, unschedulable int
+	for _, node := range nodes {
 		if nodeReadyStatus(&node) == "Ready" {
 			ready++
-		} else {
-			notReady++
 		}
 		if node.Spec.Unschedulable {
 			unschedulable++
 		}
 	}
+	notReady := len(nodes) - ready
 
 	phases := map[corev1.PodPhase]int{}
-	for i := range pods.Items {
-		phases[pods.Items[i].Status.Phase]++
-	}
-
-	overall := "Healthy"
-	if notReady > 0 || phases[corev1.PodFailed] > 0 {
-		overall = "Degraded"
+	for _, pod := range pods {
+		phases[pod.Status.Phase]++
 	}
 
 	var sb strings.Builder
 	sb.WriteString("Cluster Health\n")
-	fmt.Fprintf(&sb, "Nodes: %d total, %d ready, %d not ready", len(nodes.Items), ready, notReady)
+	fmt.Fprintf(&sb, "Nodes: %d total, %d ready, %d not ready", len(nodes), ready, notReady)
 	if unschedulable > 0 {
 		fmt.Fprintf(&sb, ", %d unschedulable", unschedulable)
 	}
-	sb.WriteString("\n")
-	fmt.Fprintf(&sb, "Pods: %d total\n", len(pods.Items))
+	fmt.Fprintf(&sb, "\nPods: %d total\n", len(pods))
 
-	phaseOrder := []corev1.PodPhase{corev1.PodRunning, corev1.PodPending, corev1.PodSucceeded, corev1.PodFailed}
-	for _, phase := range phaseOrder {
-		if count, ok := phases[phase]; ok {
-			fmt.Fprintf(&sb, "  %s: %d\n", phase, count)
-			delete(phases, phase)
+	usual := []corev1.PodPhase{corev1.PodRunning, corev1.PodPending, corev1.PodSucceeded, corev1.PodFailed}
+	for _, phase := range usual {
+		if phases[phase] > 0 {
+			fmt.Fprintf(&sb, "  %s: %d\n", phase, phases[phase])
 		}
 	}
-	for phase, count := range phases {
-		fmt.Fprintf(&sb, "  %s: %d\n", phase, count)
+	for _, phase := range slices.Sorted(maps.Keys(phases)) {
+		if !slices.Contains(usual, phase) {
+			fmt.Fprintf(&sb, "  %s: %d\n", phase, phases[phase])
+		}
 	}
 
-	fmt.Fprintf(&sb, "Overall: %s", overall)
-
-	return strings.TrimRight(sb.String(), "\n"), nil
+	if notReady > 0 || phases[corev1.PodFailed] > 0 {
+		return sb.String() + "Overall: Degraded"
+	}
+	return sb.String() + "Overall: Healthy"
 }
 
 // NodeMetrics reports CPU/memory usage per node via the metrics API.

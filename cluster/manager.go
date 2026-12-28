@@ -192,24 +192,10 @@ func (cm *Manager) LoadKubeConfig(ctx context.Context, name, path string) error 
 		return err
 	}
 
-	// Each context gets its own clients. Sharing one set across the file would
-	// send every request to whichever cluster current-context pointed at.
-	loaded := make(map[string]*contextClients, len(contexts))
-	for sourceName := range contexts {
-		clients, err := cm.createClients(rules, sourceName)
-		if err != nil {
-			if sourceName == currentContext {
-				return err
-			}
-			slog.Warn("skipping unusable kubeconfig context",
-				slog.String("context", sourceName),
-				slog.String("error", err.Error()),
-			)
-			continue
-		}
-		loaded[sourceName] = clients
+	loaded, err := cm.clientsForContexts(rules, contexts, currentContext)
+	if err != nil {
+		return err
 	}
-
 	current, ok := loaded[currentContext]
 	if !ok {
 		return fmt.Errorf("kubeconfig %s has no usable current-context", rulesPath(rules))
@@ -242,6 +228,32 @@ func (cm *Manager) LoadKubeConfig(ctx context.Context, name, path string) error 
 	}
 
 	return nil
+}
+
+// clientsForContexts gives each context its own clients. Sharing one set across
+// the file would send every request to whichever cluster current-context pointed
+// at. It skips contexts that do not work, except the current one.
+func (cm *Manager) clientsForContexts(
+	rules *clientcmd.ClientConfigLoadingRules,
+	contexts map[string]*kai.ContextInfo,
+	currentContext string,
+) (map[string]*contextClients, error) {
+	loaded := make(map[string]*contextClients, len(contexts))
+	for name := range contexts {
+		clients, err := cm.createClients(rules, name)
+		switch {
+		case err == nil:
+			loaded[name] = clients
+		case name == currentContext:
+			return nil, err
+		default:
+			slog.Warn("skipping unusable kubeconfig context",
+				slog.String("context", name),
+				slog.String("error", err.Error()),
+			)
+		}
+	}
+	return loaded, nil
 }
 
 func (cm *Manager) hasContext(name string) bool {

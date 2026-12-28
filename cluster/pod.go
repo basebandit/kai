@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/util/retry"
 )
 
@@ -240,30 +242,8 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 			p.Name, pod.Status.Phase)
 	}
 
-	if len(pod.Spec.Containers) == 0 {
-		return result, fmt.Errorf("no containers found in pod '%s'", p.Name)
-	}
-
-	if p.ContainerName == "" {
-		p.ContainerName = pod.Spec.Containers[0].Name
-	}
-
-	containerExists := false
-	for _, container := range pod.Spec.Containers {
-		if container.Name == p.ContainerName {
-			containerExists = true
-			break
-		}
-	}
-
-	if !containerExists {
-		availableContainers := make([]string, 0, len(pod.Spec.Containers))
-		for _, container := range pod.Spec.Containers {
-			availableContainers = append(availableContainers, container.Name)
-		}
-
-		return result, fmt.Errorf("container '%s' not found in pod '%s'. Available containers: %s",
-			p.ContainerName, p.Name, strings.Join(availableContainers, ", "))
+	if err := p.selectContainer(pod); err != nil {
+		return result, err
 	}
 
 	logOptions := &corev1.PodLogOptions{
@@ -283,57 +263,87 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 		logOptions.SinceSeconds = ptr(int64(since.Seconds()))
 	}
 
-	var logsStream io.ReadCloser
-	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
-		logsReq := client.CoreV1().Pods(p.Namespace).GetLogs(p.Name, logOptions)
-		var streamErr error
-		logsStream, streamErr = logsReq.Stream(timeoutCtx)
-		return streamErr
-	})
-
+	logs, truncated, err := p.readLogs(timeoutCtx, client, logOptions, maxSize)
 	if err != nil {
-		return result, fmt.Errorf("failed to stream logs: %w", err)
-	}
-	defer func() { _ = logsStream.Close() }()
-
-	logs, truncated, err := readEnd(logsStream, maxSize)
-	if err != nil {
-		return result, fmt.Errorf("failed to read logs: %w", err)
+		return result, err
 	}
 
 	if len(logs) == 0 {
+		kind := "logs"
 		if previous {
-			return result, fmt.Errorf("no previous logs found for container '%s' in pod '%s'", p.ContainerName, p.Name)
+			kind = "previous logs"
 		}
-		return result, fmt.Errorf("no logs found for container '%s' in pod '%s'", p.ContainerName, p.Name)
+		return result, fmt.Errorf("no %s found for container '%s' in pod '%s'", kind, p.ContainerName, p.Name)
 	}
 
-	options := []string{}
+	options := describeLogOptions(tailLines, previous, since)
+	result = fmt.Sprintf("Logs from container '%s' in pod '%s/%s' (%s):\n\n%s", p.ContainerName, p.Namespace, p.Name, options, logs)
+	lines := int64(bytes.Count(logs, []byte("\n")))
+	return result + logNote(truncated, defaulted, lines >= tailLines, tailLines, maxSize/1024), nil
+}
+
+func (p *Pod) readLogs(ctx context.Context, client kubernetes.Interface, options *corev1.PodLogOptions, limit int) ([]byte, bool, error) {
+	var stream io.ReadCloser
+	err := retry.OnError(retry.DefaultRetry, isTransient, func() error {
+		var err error
+		stream, err = client.CoreV1().Pods(p.Namespace).GetLogs(p.Name, options).Stream(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to stream logs: %w", err)
+	}
+	defer func() { _ = stream.Close() }()
+
+	logs, truncated, err := readEnd(stream, limit)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to read logs: %w", err)
+	}
+	return logs, truncated, nil
+}
+
+func describeLogOptions(tailLines int64, previous bool, since *time.Duration) string {
+	options := fmt.Sprintf("tail=%d", tailLines)
 	if previous {
-		options = append(options, "previous=true")
+		options = "previous=true, " + options
 	}
-	options = append(options, fmt.Sprintf("tail=%d", tailLines))
 	if since != nil {
-		options = append(options, fmt.Sprintf("since=%s", since.String()))
+		options += fmt.Sprintf(", since=%s", since)
 	}
+	return options
+}
 
-	result = fmt.Sprintf("Logs from container '%s' in pod '%s/%s'", p.ContainerName, p.Namespace, p.Name)
-	if len(options) > 0 {
-		result += fmt.Sprintf(" (%s)", strings.Join(options, ", "))
-	}
-	result += ":\n\n"
-	result += string(logs)
-
+// logNote says what was left out and how to get it.
+func logNote(truncated, defaulted, more bool, lines int64, kb int) string {
 	switch {
 	case truncated && defaulted:
-		result += fmt.Sprintf("\n\n[Older output truncated, showing the last %d KB. Set tail for more, or since for a time range.]", maxSize/1024)
+		return fmt.Sprintf("\n\n[Older output truncated, showing the last %d KB. Set tail for more, or since for a time range.]", kb)
 	case truncated:
-		result += fmt.Sprintf("\n\n[Older output truncated, showing the last %d KB. Lower tail, or set since for a time range.]", maxSize/1024)
-	case defaulted && int64(bytes.Count(logs, []byte("\n"))) >= tailLines:
-		result += fmt.Sprintf("\n\n[Showing the latest %d lines. Set tail for more.]", tailLines)
+		return fmt.Sprintf("\n\n[Older output truncated, showing the last %d KB. Lower tail, or set since for a time range.]", kb)
+	case defaulted && more:
+		return fmt.Sprintf("\n\n[Showing the latest %d lines. Set tail for more.]", lines)
+	default:
+		return ""
+	}
+}
+
+// selectContainer defaults to the first container of pod.
+func (p *Pod) selectContainer(pod *corev1.Pod) error {
+	if len(pod.Spec.Containers) == 0 {
+		return fmt.Errorf("no containers found in pod '%s'", p.Name)
+	}
+	if p.ContainerName == "" {
+		p.ContainerName = pod.Spec.Containers[0].Name
 	}
 
-	return result, nil
+	names := make([]string, 0, len(pod.Spec.Containers))
+	for _, container := range pod.Spec.Containers {
+		names = append(names, container.Name)
+	}
+	if !slices.Contains(names, p.ContainerName) {
+		return fmt.Errorf("container '%s' not found in pod '%s'. Available containers: %s",
+			p.ContainerName, p.Name, strings.Join(names, ", "))
+	}
+	return nil
 }
 
 // Logs go into a model's context window, so a call without tail returns little.
