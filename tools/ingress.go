@@ -192,7 +192,6 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 			params.Annotations = annotationsArg
 		}
 
-		// Parse rules
 		if len(rulesSlice) > 0 {
 			rules, err := parseIngressRules(rulesSlice)
 			if err != nil {
@@ -201,7 +200,6 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 			params.Rules = rules
 		}
 
-		// Parse default backend
 		if hasDefaultBackend {
 			backend, err := parseIngressBackend(defaultBackendArg)
 			if err != nil {
@@ -210,7 +208,6 @@ func createIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 			params.DefaultBackend = backend
 		}
 
-		// Parse TLS
 		if tlsArg, ok := request.GetArguments()["tls"].([]interface{}); ok {
 			tls, err := parseIngressTLS(tlsArg)
 			if err != nil {
@@ -325,7 +322,6 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 			params.Annotations = annotationsArg
 		}
 
-		// Parse rules if provided
 		if rulesArg, ok := request.GetArguments()["rules"].([]interface{}); ok && len(rulesArg) > 0 {
 			rules, err := parseIngressRules(rulesArg)
 			if err != nil {
@@ -334,7 +330,6 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 			params.Rules = rules
 		}
 
-		// Parse default backend if provided
 		if defaultBackendArg, ok := request.GetArguments()["default_backend"]; ok {
 			backend, err := parseIngressBackend(defaultBackendArg)
 			if err != nil {
@@ -343,7 +338,6 @@ func updateIngressHandler(cm kai.ClusterManager, factory IngressFactory) toolHan
 			params.DefaultBackend = backend
 		}
 
-		// Parse TLS if provided
 		if tlsArg, ok := request.GetArguments()["tls"].([]interface{}); ok {
 			tls, err := parseIngressTLS(tlsArg)
 			if err != nil {

@@ -38,7 +38,6 @@ func main() {
 	info, _ := debug.ReadBuildInfo()
 	version = buildVersion(version, info)
 
-	// CLI flags
 	var (
 		kubeconfig     string
 		contextName    string
@@ -90,7 +89,6 @@ func main() {
 		authToken = os.Getenv("KAI_AUTH_TOKEN")
 	}
 
-	// Initialize structured logger
 	logger := initLogger(logFormat, logLevel)
 	slog.SetDefault(logger)
 
@@ -99,7 +97,6 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Initialize cluster manager
 	cm := cluster.New(
 		cluster.WithRequestTimeout(requestTimeout),
 		cluster.WithUserAgent("kai/"+version),
@@ -136,7 +133,6 @@ func main() {
 		)
 	}
 
-	// Create and configure server
 	disabledTools := splitList(disableTools)
 	if inCluster {
 		// These listen on localhost, which inside a pod nobody else can reach.
@@ -168,7 +164,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Handle graceful shutdown
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
@@ -213,7 +208,6 @@ func main() {
 	case sig := <-sigChan:
 		logger.Info("shutdown initiated", slog.String("signal", sig.String()))
 
-		// Graceful shutdown with timeout
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 

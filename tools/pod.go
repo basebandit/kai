@@ -162,7 +162,6 @@ func RegisterPodToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManager, f
 	s.AddTool(streamLogsTool, streamLogsHandler(cm, factory))
 }
 
-// createPodHandler handles the create_pod tool
 func createPodHandler(cm kai.ClusterManager, factory PodFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_pod"))

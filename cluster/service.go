@@ -54,22 +54,18 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// Verify the namespace exists
 	err = checkNamespace(timeoutCtx, client, s.Namespace)
 	if err != nil {
 		return result, err
 	}
 
-	// Validate service
 	if err := s.validate(); err != nil {
 		return result, err
 	}
 
-	// Convert labels and selector to string maps
 	labels := convertToStringMap(s.Labels)
 	selector := convertToStringMap(s.Selector)
 
-	// Create the service object
 	service := &corev1.Service{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      s.Name,
@@ -81,7 +77,6 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 		},
 	}
 
-	// Set service type if specified
 	if s.Type != "" {
 		serviceType, err := toServiceType(s.Type)
 		if err != nil {
@@ -90,22 +85,18 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 		service.Spec.Type = serviceType
 	}
 
-	// Set ClusterIP if specified
 	if s.ClusterIP != "" {
 		service.Spec.ClusterIP = s.ClusterIP
 	}
 
-	// Set ExternalName if service type is ExternalName
 	if s.Type == "ExternalName" && s.ExternalName != "" {
 		service.Spec.ExternalName = s.ExternalName
 	}
 
-	// Set ExternalIPs if specified
 	if len(s.ExternalIPs) > 0 {
 		service.Spec.ExternalIPs = s.ExternalIPs
 	}
 
-	// Set SessionAffinity if specified
 	if s.SessionAffinity != "" {
 		affinity, err := toAffinity(s.SessionAffinity)
 		if err != nil {
@@ -114,7 +105,6 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 		service.Spec.SessionAffinity = affinity
 	}
 
-	// Set ports if specified
 	if len(s.Ports) > 0 {
 		nodePortAllowed := service.Spec.Type == corev1.ServiceTypeNodePort || service.Spec.Type == corev1.ServiceTypeLoadBalancer
 		for _, port := range s.Ports {
@@ -139,7 +129,6 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 	result = fmt.Sprintf("Service %q created successfully in namespace %q", createdService.Name, createdService.Namespace)
 	result += fmt.Sprintf(" (Type: %s)", createdService.Spec.Type)
 
-	// Add ports to result
 	if len(createdService.Spec.Ports) > 0 {
 		result += "\nPorts:"
 		for _, port := range createdService.Spec.Ports {
@@ -160,7 +149,6 @@ func (s *Service) Create(ctx context.Context, cm kai.ClusterManager) (string, er
 		}
 	}
 
-	// Add ClusterIP to result
 	if createdService.Spec.ClusterIP != "" && createdService.Spec.ClusterIP != "None" {
 		result += fmt.Sprintf("\nClusterIP: %s", createdService.Spec.ClusterIP)
 	}
@@ -176,13 +164,11 @@ func (s *Service) Get(ctx context.Context, cm kai.ClusterManager) (string, error
 		return result, err
 	}
 
-	// Verify the namespace exists
 	err = checkNamespace(ctx, client, s.Namespace)
 	if err != nil {
 		return result, err
 	}
 
-	// Use retry for potential transient issues
 	var service *corev1.Service
 	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
@@ -217,7 +203,6 @@ func (s *Service) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 	timeoutCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	// If namespace is empty but allNamespaces is false, use the current namespace
 	namespace := s.Namespace
 	if namespace == "" && !allNamespaces {
 		namespace = cm.GetCurrentNamespace()
@@ -236,7 +221,6 @@ func (s *Service) List(ctx context.Context, cm kai.ClusterManager, allNamespaces
 		result = "Services across all namespaces:\n"
 		result += formatServiceList(services, true) + moreResults(services)
 	} else {
-		// First verify the namespace exists
 		err = checkNamespace(timeoutCtx, client, namespace)
 		if err != nil {
 			return result, err
@@ -277,7 +261,6 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 	}
 
 	if s.Name != "" {
-		// Delete the specific service
 		deleteOptions := metav1.DeleteOptions{}
 		err = client.CoreV1().Services(s.Namespace).Delete(timeoutCtx, s.Name, deleteOptions)
 		if err != nil {
@@ -288,9 +271,7 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 		return result, nil
 	}
 
-	// If name is not provided but labels are, delete services matching the label selector
 	if len(s.Labels) > 0 {
-		// Convert labels to string map for the selector
 		labelSelector := ""
 		for k, v := range s.Labels {
 			if labelSelector != "" {
@@ -304,7 +285,6 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 			}
 		}
 
-		// List services matching the selector
 		listOptions := metav1.ListOptions{
 			LabelSelector: labelSelector,
 		}
@@ -318,7 +298,6 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 			return result, fmt.Errorf("no services found with label selector %q in namespace %q", labelSelector, s.Namespace)
 		}
 
-		// Delete each matching service
 		deleteOptions := metav1.DeleteOptions{}
 		deletedCount := 0
 		deletedNames := []string{}
@@ -326,7 +305,7 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 		for _, service := range serviceList.Items {
 			err = client.CoreV1().Services(s.Namespace).Delete(timeoutCtx, service.Name, deleteOptions)
 			if err != nil {
-				// Continue trying to delete other services even if one fails
+				// One failure must not keep the other services.
 				result += fmt.Sprintf("Failed to delete service %q: %v\n", service.Name, err)
 			} else {
 				deletedCount++
@@ -348,17 +327,14 @@ func (s *Service) Delete(ctx context.Context, cm kai.ClusterManager) (string, er
 
 // validate validates the service parameters
 func (s *Service) validate() error {
-	// Name is required
 	if s.Name == "" {
 		return errors.New("service name is required")
 	}
 
-	// Namespace is required
 	if s.Namespace == "" {
 		return errors.New("namespace is required")
 	}
 
-	// Service type validation
 	if s.Type != "" {
 		validTypes := map[string]bool{
 			"ClusterIP":    true,
@@ -371,7 +347,6 @@ func (s *Service) validate() error {
 		}
 	}
 
-	// Validate ports
 	for i, port := range s.Ports {
 		if port.Port <= 0 {
 			return fmt.Errorf("port %d: port number must be positive", i)
@@ -389,7 +364,6 @@ func (s *Service) validate() error {
 		}
 	}
 
-	// If service type is ExternalName, ExternalName must be provided
 	if s.Type == "ExternalName" && s.ExternalName == "" {
 		return errors.New("externalName must be specified for ExternalName service type")
 	}

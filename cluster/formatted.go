@@ -12,7 +12,6 @@ import (
 )
 
 func formatPod(pod *corev1.Pod) string {
-	// Format the pod details
 	result := fmt.Sprintf("Pod: %s\n", pod.Name)
 	result += fmt.Sprintf("Namespace: %s\n", pod.Namespace)
 	result += fmt.Sprintf("Status: %s\n", pod.Status.Phase)
@@ -24,7 +23,6 @@ func formatPod(pod *corev1.Pod) string {
 	for i, container := range pod.Spec.Containers {
 		result += fmt.Sprintf("%d. %s (Image: %s)\n", i+1, container.Name, container.Image)
 
-		// Add container status if available
 		for _, status := range pod.Status.ContainerStatuses {
 			if status.Name == container.Name {
 				ready := "Not Ready"
@@ -33,7 +31,6 @@ func formatPod(pod *corev1.Pod) string {
 				}
 				result += fmt.Sprintf("   Status: %s, Restarts: %d\n", ready, status.RestartCount)
 
-				// Add state details
 				switch {
 				case status.State.Running != nil:
 					result += fmt.Sprintf("   Started At: %s\n", status.State.Running.StartedAt.Format(time.RFC3339))
@@ -50,7 +47,6 @@ func formatPod(pod *corev1.Pod) string {
 		}
 	}
 
-	// Add labels
 	if len(pod.Labels) > 0 {
 		result += "\nLabels:\n"
 		for k, v := range pod.Labels {
@@ -62,7 +58,6 @@ func formatPod(pod *corev1.Pod) string {
 }
 
 func formatPodList(pods *corev1.PodList, allNamespaces bool, limit int64, resultText string) string {
-	// Format the pods list
 	for _, pod := range pods.Items {
 		status := pod.Status.Phase
 		ready := "0"
@@ -81,7 +76,6 @@ func formatPodList(pods *corev1.PodList, allNamespaces bool, limit int64, result
 
 		age := time.Since(pod.CreationTimestamp.Time).Round(time.Second)
 
-		// Format the pod info
 		podInfo := ""
 		if allNamespaces {
 			podInfo = fmt.Sprintf("• %s/%s: %s (%s/%s) - IP: %s - Age: %s",
@@ -91,12 +85,10 @@ func formatPodList(pods *corev1.PodList, allNamespaces bool, limit int64, result
 				pod.Name, status, ready, total, pod.Status.PodIP, formatDuration(age))
 		}
 
-		// Add node info if available
 		if pod.Spec.NodeName != "" {
 			podInfo += fmt.Sprintf(" - Node: %s", pod.Spec.NodeName)
 		}
 
-		// Add restart count
 		restarts := 0
 		for _, cs := range pod.Status.ContainerStatuses {
 			restarts += int(cs.RestartCount)
@@ -108,7 +100,6 @@ func formatPodList(pods *corev1.PodList, allNamespaces bool, limit int64, result
 		resultText += podInfo + "\n"
 	}
 
-	// Add total count
 	resultText += fmt.Sprintf("\nTotal: %d pod(s)", len(pods.Items))
 	if limit > 0 && int64(len(pods.Items)) == limit {
 		resultText += fmt.Sprintf(" (limited to %d results)", limit)
@@ -140,7 +131,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 	result := fmt.Sprintf("Deployment: %s\n", deployment.Name)
 	result += fmt.Sprintf("Namespace: %s\n", deployment.Namespace)
 
-	// Basic information
 	var replicas int32 = 0
 	if deployment.Spec.Replicas != nil {
 		replicas = *deployment.Spec.Replicas
@@ -149,7 +139,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 	result += fmt.Sprintf("Created: %s\n", deployment.CreationTimestamp.Format(time.RFC3339))
 
 	result += fmt.Sprintf("Ready: %d\n", deployment.Status.ReadyReplicas)
-	// Status conditions
 	if len(deployment.Status.Conditions) > 0 {
 		result += "\nConditions:\n"
 		for _, condition := range deployment.Status.Conditions {
@@ -163,7 +152,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Selectors
 	if len(deployment.Spec.Selector.MatchLabels) > 0 {
 		result += "\nSelector:\n"
 		for k, v := range deployment.Spec.Selector.MatchLabels {
@@ -171,7 +159,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Labels
 	if len(deployment.Labels) > 0 {
 		result += "\nLabels:\n"
 		for k, v := range deployment.Labels {
@@ -179,7 +166,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Strategy
 	result += fmt.Sprintf("\nStrategy: %s\n", deployment.Spec.Strategy.Type)
 	if deployment.Spec.Strategy.Type == appsv1.RollingUpdateDeploymentStrategyType && deployment.Spec.Strategy.RollingUpdate != nil {
 		if deployment.Spec.Strategy.RollingUpdate.MaxUnavailable != nil {
@@ -190,13 +176,11 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Containers
 	if len(deployment.Spec.Template.Spec.Containers) > 0 {
 		result += "\nContainers:\n"
 		for i, container := range deployment.Spec.Template.Spec.Containers {
 			result += fmt.Sprintf("%d. %s (Image: %s)\n", i+1, container.Name, container.Image)
 
-			// Container ports
 			if len(container.Ports) > 0 {
 				result += "   Ports:\n"
 				for _, port := range container.Ports {
@@ -204,7 +188,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 				}
 			}
 
-			// Environment variables
 			if len(container.Env) > 0 {
 				result += "   Environment:\n"
 				for _, env := range container.Env {
@@ -216,7 +199,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 				}
 			}
 
-			// Resources
 			if container.Resources.Limits != nil || container.Resources.Requests != nil {
 				result += "   Resources:\n"
 				if container.Resources.Limits != nil {
@@ -233,18 +215,15 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 				}
 			}
 
-			// Image pull policy
 			result += fmt.Sprintf("   Image Pull Policy: %s\n", container.ImagePullPolicy)
 		}
 	}
 
-	// Volume mounts
 	if len(deployment.Spec.Template.Spec.Volumes) > 0 {
 		result += "\nVolumes:\n"
 		for _, volume := range deployment.Spec.Template.Spec.Volumes {
 			result += fmt.Sprintf("- %s\n", volume.Name)
 
-			// Add volume type information
 			switch {
 			case volume.PersistentVolumeClaim != nil:
 				result += fmt.Sprintf("  Type: PersistentVolumeClaim (Claim: %s)\n", volume.PersistentVolumeClaim.ClaimName)
@@ -260,7 +239,6 @@ func formatDeployment(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Pod labels
 	if len(deployment.Spec.Template.Labels) > 0 {
 		result += "\nPod Labels:\n"
 		for k, v := range deployment.Spec.Template.Labels {
@@ -277,10 +255,8 @@ func formatService(svc *corev1.Service) string {
 	result += fmt.Sprintf("Namespace: %s\n", svc.Namespace)
 	result += fmt.Sprintf("Type: %s\n", svc.Spec.Type)
 
-	// Get cluster IP
 	result += fmt.Sprintf("ClusterIP: %s\n", svc.Spec.ClusterIP)
 
-	// Get external IP
 	if len(svc.Status.LoadBalancer.Ingress) > 0 {
 		ips := []string{}
 		for _, ingress := range svc.Status.LoadBalancer.Ingress {
@@ -297,10 +273,8 @@ func formatService(svc *corev1.Service) string {
 		result += fmt.Sprintf("External IP(s): %s\n", strings.Join(svc.Spec.ExternalIPs, ", "))
 	}
 
-	// Add creation timestamp
 	result += fmt.Sprintf("Created: %s\n", svc.CreationTimestamp.Format(time.RFC3339))
 
-	// Get ports
 	if len(svc.Spec.Ports) > 0 {
 		result += "\nPorts:\n"
 		for i, port := range svc.Spec.Ports {
@@ -323,7 +297,6 @@ func formatService(svc *corev1.Service) string {
 		}
 	}
 
-	// Add selector
 	if len(svc.Spec.Selector) > 0 {
 		result += "\nSelector:\n"
 		for k, v := range svc.Spec.Selector {
@@ -331,7 +304,6 @@ func formatService(svc *corev1.Service) string {
 		}
 	}
 
-	// Add labels
 	if len(svc.Labels) > 0 {
 		result += "\nLabels:\n"
 		for k, v := range svc.Labels {
@@ -347,16 +319,13 @@ func formatServiceList(services *corev1.ServiceList, includeNamespace bool) stri
 	var result strings.Builder
 
 	for _, svc := range services.Items {
-		// Get service type
 		serviceType := string(svc.Spec.Type)
 
-		// Get cluster IP
 		clusterIP := svc.Spec.ClusterIP
 		if clusterIP == "" {
 			clusterIP = "<none>"
 		}
 
-		// Get external IP
 		externalIP := "<none>"
 		if len(svc.Status.LoadBalancer.Ingress) > 0 {
 			ips := []string{}
@@ -374,7 +343,6 @@ func formatServiceList(services *corev1.ServiceList, includeNamespace bool) stri
 			externalIP = strings.Join(svc.Spec.ExternalIPs, ",")
 		}
 
-		// Get port(s)
 		ports := []string{}
 		for _, port := range svc.Spec.Ports {
 			if port.NodePort > 0 {
@@ -388,10 +356,8 @@ func formatServiceList(services *corev1.ServiceList, includeNamespace bool) stri
 			portsStr = strings.Join(ports, ",")
 		}
 
-		// Get age
 		age := time.Since(svc.CreationTimestamp.Time).Round(time.Second)
 
-		// Format the output
 		if includeNamespace {
 			fmt.Fprintf(&result, "• %s/%s: Type=%s, ClusterIP=%s, ExternalIP=%s, Ports=%s, Age=%s\n",
 				svc.Namespace,
@@ -412,7 +378,6 @@ func formatServiceList(services *corev1.ServiceList, includeNamespace bool) stri
 		}
 	}
 
-	// Add total count
 	fmt.Fprintf(&result, "\nTotal: %d service(s)", len(services.Items))
 
 	return result.String()
@@ -423,7 +388,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 	result := fmt.Sprintf("Deployment: %s\n", deployment.Name)
 	result += fmt.Sprintf("Namespace: %s\n", deployment.Namespace)
 
-	// Basic information
 	var replicas int32 = 0
 	if deployment.Spec.Replicas != nil {
 		replicas = *deployment.Spec.Replicas
@@ -431,7 +395,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 	result += fmt.Sprintf("Replicas: %d/%d (available/total)\n", deployment.Status.AvailableReplicas, replicas)
 	result += fmt.Sprintf("Created: %s\n", deployment.CreationTimestamp.Format(time.RFC3339))
 
-	// Status conditions
 	if len(deployment.Status.Conditions) > 0 {
 		result += "\nConditions:\n"
 		for _, condition := range deployment.Status.Conditions {
@@ -448,7 +411,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Selectors
 	if len(deployment.Spec.Selector.MatchLabels) > 0 {
 		result += "\nSelector:\n"
 		for k, v := range deployment.Spec.Selector.MatchLabels {
@@ -456,7 +418,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Strategy
 	result += fmt.Sprintf("\nStrategy: %s\n", deployment.Spec.Strategy.Type)
 	if deployment.Spec.Strategy.Type == appsv1.RollingUpdateDeploymentStrategyType && deployment.Spec.Strategy.RollingUpdate != nil {
 		if deployment.Spec.Strategy.RollingUpdate.MaxUnavailable != nil {
@@ -467,13 +428,11 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Containers
 	if len(deployment.Spec.Template.Spec.Containers) > 0 {
 		result += "\nContainers:\n"
 		for i, container := range deployment.Spec.Template.Spec.Containers {
 			result += fmt.Sprintf("%d. %s (Image: %s)\n", i+1, container.Name, container.Image)
 
-			// Container ports
 			if len(container.Ports) > 0 {
 				result += "   Ports:\n"
 				for _, port := range container.Ports {
@@ -481,7 +440,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 				}
 			}
 
-			// Environment variables
 			if len(container.Env) > 0 {
 				result += "   Environment:\n"
 				for _, env := range container.Env {
@@ -493,7 +451,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 				}
 			}
 
-			// Resources
 			if container.Resources.Limits != nil || container.Resources.Requests != nil {
 				result += "   Resources:\n"
 				if container.Resources.Limits != nil {
@@ -510,18 +467,15 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 				}
 			}
 
-			// Image pull policy
 			result += fmt.Sprintf("   Image Pull Policy: %s\n", container.ImagePullPolicy)
 		}
 	}
 
-	// Volume mounts
 	if len(deployment.Spec.Template.Spec.Volumes) > 0 {
 		result += "\nVolumes:\n"
 		for _, volume := range deployment.Spec.Template.Spec.Volumes {
 			result += fmt.Sprintf("- %s\n", volume.Name)
 
-			// Add volume type information
 			switch {
 			case volume.PersistentVolumeClaim != nil:
 				result += fmt.Sprintf("  Type: PersistentVolumeClaim (Claim: %s)\n", volume.PersistentVolumeClaim.ClaimName)
@@ -537,7 +491,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Pod labels
 	if len(deployment.Spec.Template.Labels) > 0 {
 		result += "\nPod Labels:\n"
 		for k, v := range deployment.Spec.Template.Labels {
@@ -545,7 +498,6 @@ func formatDeploymentDetailed(deployment *appsv1.Deployment) string {
 		}
 	}
 
-	// Add status summary
 	result += "\nStatus Summary:\n"
 	result += fmt.Sprintf("- Ready: %d/%d\n", deployment.Status.ReadyReplicas, replicas)
 	result += fmt.Sprintf("- Up-to-date: %d\n", deployment.Status.UpdatedReplicas)
@@ -942,7 +894,6 @@ func formatIngress(ingress *networkingv1.Ingress) string {
 
 	result += fmt.Sprintf("Created: %s\n", ingress.CreationTimestamp.Time.Format(time.RFC3339))
 
-	// Default backend
 	if ingress.Spec.DefaultBackend != nil {
 		result += "\nDefault Backend:\n"
 		if ingress.Spec.DefaultBackend.Service != nil {
@@ -955,7 +906,6 @@ func formatIngress(ingress *networkingv1.Ingress) string {
 		}
 	}
 
-	// Rules
 	if len(ingress.Spec.Rules) > 0 {
 		result += "\nRules:\n"
 		for _, rule := range ingress.Spec.Rules {
@@ -990,7 +940,6 @@ func formatIngress(ingress *networkingv1.Ingress) string {
 		}
 	}
 
-	// TLS configuration
 	if len(ingress.Spec.TLS) > 0 {
 		result += "\nTLS:\n"
 		for _, tls := range ingress.Spec.TLS {
@@ -1003,7 +952,6 @@ func formatIngress(ingress *networkingv1.Ingress) string {
 		}
 	}
 
-	// Status - Load Balancer addresses
 	if len(ingress.Status.LoadBalancer.Ingress) > 0 {
 		result += "\nLoad Balancer:\n"
 		for _, lb := range ingress.Status.LoadBalancer.Ingress {
@@ -1016,7 +964,6 @@ func formatIngress(ingress *networkingv1.Ingress) string {
 		}
 	}
 
-	// Labels
 	if len(ingress.Labels) > 0 {
 		result += "\nLabels:\n"
 		for k, v := range ingress.Labels {
@@ -1024,7 +971,6 @@ func formatIngress(ingress *networkingv1.Ingress) string {
 		}
 	}
 
-	// Annotations
 	if len(ingress.Annotations) > 0 {
 		result += "\nAnnotations:\n"
 		for k, v := range ingress.Annotations {
@@ -1051,7 +997,6 @@ func formatIngressList(ingresses *networkingv1.IngressList, includeNamespace boo
 	for _, ingress := range ingresses.Items {
 		age := time.Since(ingress.CreationTimestamp.Time).Round(time.Second)
 
-		// Collect hosts
 		hosts := []string{}
 		for _, rule := range ingress.Spec.Rules {
 			if rule.Host != "" {
@@ -1063,7 +1008,6 @@ func formatIngressList(ingresses *networkingv1.IngressList, includeNamespace boo
 			hostStr = strings.Join(hosts, ", ")
 		}
 
-		// Get address from status
 		address := "<pending>"
 		if len(ingress.Status.LoadBalancer.Ingress) > 0 {
 			lb := ingress.Status.LoadBalancer.Ingress[0]
@@ -1074,7 +1018,6 @@ func formatIngressList(ingresses *networkingv1.IngressList, includeNamespace boo
 			}
 		}
 
-		// Get ingress class
 		ingressClass := "<none>"
 		if ingress.Spec.IngressClassName != nil {
 			ingressClass = *ingress.Spec.IngressClassName
@@ -1088,7 +1031,6 @@ func formatIngressList(ingresses *networkingv1.IngressList, includeNamespace boo
 				ingress.Name, ingressClass, hostStr, address, formatDuration(age))
 		}
 
-		// TLS indicator
 		if len(ingress.Spec.TLS) > 0 {
 			result.WriteString(" [TLS]")
 		}

@@ -198,7 +198,6 @@ func RegisterServiceToolsWithFactory(s kai.ServerInterface, cm kai.ClusterManage
 	s.AddTool(patchServiceTool, patchServiceHandler(cm, factory))
 }
 
-// listServicesHandler handles the list_services tool
 func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "list_services"))
@@ -231,7 +230,6 @@ func listServicesHandler(cm kai.ClusterManager, factory ServiceFactory) toolHand
 	}
 }
 
-// getServiceHandler handles the get_service tool
 func getServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "get_service"))
@@ -264,7 +262,6 @@ func getServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandle
 	}
 }
 
-// createServiceHandler handles the create_service tool
 func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "create_service"))
@@ -380,7 +377,6 @@ func createServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHan
 	}
 }
 
-// deleteServiceHandler handles the delete_service tool
 func deleteServiceHandler(cm kai.ClusterManager, factory ServiceFactory) toolHandler {
 	return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		slog.Debug("tool invoked", slog.String("tool", "delete_service"))
@@ -487,21 +483,18 @@ func processPortsArray(portsArray []interface{}) ([]kai.ServicePort, error) {
 				}
 				servicePort.TargetPort = int32(tp)
 			case string:
-				// If it's a number string, validate range
 				if num, err := strconv.ParseInt(tp, 10, 32); err == nil {
 					if num <= 0 || num > 65535 {
 						return nil, fmt.Errorf("port %d: targetPort must be between 1 and 65535", i)
 					}
 					servicePort.TargetPort = int32(num)
 				} else {
-					// It's a named port
 					servicePort.TargetPort = tp
 				}
 			default:
 				return nil, fmt.Errorf("port %d: unsupported targetPort type: %T", i, tp)
 			}
 		} else {
-			// Default to the same as port
 			servicePort.TargetPort = portNum
 		}
 

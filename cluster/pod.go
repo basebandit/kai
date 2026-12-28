@@ -52,7 +52,6 @@ func (p *Pod) Create(ctx context.Context, cm kai.ClusterManager) (string, error)
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// Verify the namespace exists
 	err = checkNamespace(timeoutCtx, client, p.Namespace)
 	if err != nil {
 		return result, err
@@ -105,13 +104,11 @@ func (p *Pod) Get(ctx context.Context, cm kai.ClusterManager) (string, error) {
 		return result, err
 	}
 
-	// Verify the namespace exists
 	err = checkNamespace(ctx, client, p.Namespace)
 	if err != nil {
 		return result, err
 	}
 
-	// Use retry for potential transient issues
 	var pod *corev1.Pod
 	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		var getErr error
@@ -161,7 +158,6 @@ func (p *Pod) List(ctx context.Context, cm kai.ClusterManager, limit int64, labe
 		pods, listErr = client.CoreV1().Pods("").List(timeoutCtx, listOptions)
 		resultText = "Pods across all namespaces:\n"
 	} else {
-		// First verify the namespace exists
 		err = checkNamespace(timeoutCtx, client, p.Namespace)
 		if err != nil {
 			return result, err
@@ -196,7 +192,6 @@ func (p *Pod) Delete(ctx context.Context, cm kai.ClusterManager, force bool) (st
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// verify namespace exists
 	err = checkNamespace(timeoutCtx, client, p.Namespace)
 	if err != nil {
 		return result, err
@@ -227,13 +222,11 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	// verify the namespace exists
 	err = checkNamespace(timeoutCtx, client, p.Namespace)
 	if err != nil {
 		return result, err
 	}
 
-	// Get the pod to find the container name if not specified and verify pod exists
 	pod, err := client.CoreV1().Pods(p.Namespace).Get(timeoutCtx, p.Name, metav1.GetOptions{})
 	if err != nil {
 		if apierrors.IsNotFound(err) {
@@ -242,7 +235,6 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 		return result, fmt.Errorf("failed to get pod '%s' in namespace '%s': %w", p.Name, p.Namespace, err)
 	}
 
-	// Check if pod is running or has run before
 	if pod.Status.Phase != corev1.PodRunning && pod.Status.Phase != corev1.PodSucceeded && !previous {
 		return result, fmt.Errorf("pod '%s' is in '%s' state. Logs may not be available. Use previous=true for crashed containers",
 			p.Name, pod.Status.Phase)
@@ -252,12 +244,10 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 		return result, fmt.Errorf("no containers found in pod '%s'", p.Name)
 	}
 
-	// Set default container if not specified
 	if p.ContainerName == "" {
 		p.ContainerName = pod.Spec.Containers[0].Name
 	}
 
-	// Verify the container exists in the pod
 	containerExists := false
 	for _, container := range pod.Spec.Containers {
 		if container.Name == p.ContainerName {
@@ -267,7 +257,6 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 	}
 
 	if !containerExists {
-		// List available containers
 		availableContainers := make([]string, 0, len(pod.Spec.Containers))
 		for _, container := range pod.Spec.Containers {
 			availableContainers = append(availableContainers, container.Name)
@@ -277,7 +266,6 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 			p.ContainerName, p.Name, strings.Join(availableContainers, ", "))
 	}
 
-	// Configure log options
 	logOptions := &corev1.PodLogOptions{
 		Container: p.ContainerName,
 		Previous:  previous,
@@ -295,7 +283,6 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 		logOptions.SinceSeconds = ptr(int64(since.Seconds()))
 	}
 
-	// Get the logs with retry for transient errors
 	var logsStream io.ReadCloser
 	err = retry.OnError(retry.DefaultRetry, isTransient, func() error {
 		logsReq := client.CoreV1().Pods(p.Namespace).GetLogs(p.Name, logOptions)
@@ -321,7 +308,6 @@ func (p *Pod) StreamLogs(ctx context.Context, cm kai.ClusterManager, tailLines i
 		return result, fmt.Errorf("no logs found for container '%s' in pod '%s'", p.ContainerName, p.Name)
 	}
 
-	// Build the result
 	options := []string{}
 	if previous {
 		options = append(options, "previous=true")
